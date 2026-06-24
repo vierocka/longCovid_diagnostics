@@ -7,7 +7,7 @@
 ##            QC boxplots (raw + log-scale), PCA per protein and per sample  ##
 ##            Single-protein GLMs (diagnosis + severity), FDR correction     ##
 ##                                                                           ##
-##  Run order: 1 of 5                                                        ##
+##  Run order: 1 of 8                                                        ##
 ###############################################################################
 
 library(dplyr)

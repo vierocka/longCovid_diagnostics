@@ -1,25 +1,25 @@
 ###############################################################################
 ##  05_sensitivity.R                                                         ##
 ##                                                                           ##
-##  Purpose : Sensitivity and supplementary analyses addressing reviewers    ##
-##            and testing robustness of the diagnostic framework.            ##
+##  Purpose : Sensitivity and supplementary analyses                         ##
+##            testing robustness of the diagnostic framework.                ##
 ##            These results informed final model choices but are not the     ##
 ##            primary findings.                                              ##
 ##            Includes:                                                      ##
-##              - Severity-based PCS redefinition (Score >= 26.25 = PCS+)   ##
+##              - Severity-based PCS redefinition (Score >= 26.25 = PCS+)    ##
 ##                Conclusion: NBL-1 loses signal; definition rejected.       ##
 ##              - Two-stage clinical model (Stage 1: diagnosis via           ##
-##                NBL-1 + Siglec-9; Stage 2: severity via Serglycin)        ##
+##                NBL-1 + Siglec-9; Stage 2: severity via Serglycin)         ##
 ##              - Merged cohort analysis (derivation + BEYOND combined)      ##
 ##  Depends : Run 04_validation.R first                                      ##
-##            (needs: df, df3, newDF, newMAT, newMAT3, fit_z, fit3_z,       ##
-##             fit2_z_ref, bootstrap_auc_firth(), roc_to_df(),              ##
+##            (needs: df, df3, newDF, newMAT, newMAT3, fit_z, fit3_z,        ##
+##             fit2_z_ref, bootstrap_auc_firth(), roc_to_df(),               ##
 ##             smooth_interp(), fpr_grid)                                    ##
-##  Input   : (all data already loaded by 04_validation.R)                  ##
+##  Input   : (all data already loaded by 04_validation.R)                   ##
 ##  Produces: Sensitivity ROC plots, two-stage model figure,                 ##
-##            merged cohort ROC (ROC_merged_cohort_Firth.{tiff,pdf})        ##
+##            merged cohort ROC (ROC_merged_cohort_Firth.{tiff,pdf})         ##
 ##                                                                           ##
-##  Run order: 5 of 6                                                        ##
+##  Run order: 5 of 8                                                        ##
 ###############################################################################
 
 
@@ -449,10 +449,7 @@ print(table(predicted = df$pred_PCS, actual = df$PCS))
 cat("\n══ Stage 2: Severity model (Serglycin ~ Score, PCS+ only) ══\n")
 
 df_sev2 <- df %>%
-  filter(PCS == 1, !is.na(log_Serg)) %>%
-  # pull Score from tab (aligned by complete-case rows used for df)
-  mutate(Score = tab$Score[complete.cases(tab[, c("PCS", "NBL.1", "Siglec.9")])]) %>%
-  filter(!is.na(Score))
+  filter(PCS == 1, !is.na(log_Serg), !is.na(Score))
 
 cat("N (PCS+ with Score):", nrow(df_sev2), "\n")
 cat("Score range:", min(df_sev2$Score), "-", max(df_sev2$Score), "\n")

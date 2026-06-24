@@ -363,9 +363,9 @@ pC <- ggplot(pcs_groups,
   # severity threshold reference line
   geom_hline(yintercept = 26.25, linetype = "dotted",
              colour = "firebrick", linewidth = 0.7) +
-  annotate("text", x = 0.55, y = 27.5,
+  annotate("text", x = "Correctly classified\nby 2-protein", y = 27.5,
            label = "Severe (26.25)", size = 3,
-           colour = "firebrick", hjust = 0) +
+           colour = "firebrick", hjust = 1) +
   
   scale_fill_manual(values   = grp_colours, guide = "none") +
   scale_colour_manual(values = grp_colours, guide = "none") +
@@ -675,9 +675,9 @@ pC <- ggplot(pcs_groups,
   
   geom_hline(yintercept = 26.25, linetype = "dotted",
              colour = "firebrick", linewidth = 0.7) +
-  annotate("text", x = 2, y = 27.8,
+  annotate("text", x = "Correctly classified\nby 2-protein", y = 27.8,
            label = "Severe (26.25)", size = 2.8,
-           colour = "firebrick", hjust = 0.5) +
+           colour = "firebrick", hjust = 1) +
   
   geom_boxplot(outlier.shape = NA, alpha = 0.25, linewidth = 0.6,
                colour = "grey40") +
@@ -1007,9 +1007,9 @@ pC <- ggplot(pcs_groups,
   
   geom_hline(yintercept = 26.25, linetype = "dotted",
              colour = "firebrick", linewidth = 0.7) +
-  annotate("text", x = -Inf, y = 27.8,
+  annotate("text", x = "Correctly classified\nby 2-protein", y = 27.8,
            label = "Severe (26.25)", size = 2.8,
-           colour = "firebrick", hjust = -0.1) +
+           colour = "firebrick", hjust = 1) +
   
   geom_boxplot(outlier.shape = NA, alpha = 0.25, linewidth = 0.6,
                colour = "grey40") +
@@ -1211,6 +1211,3 @@ ggsave("ROC_2protein_smoothed.pdf",
 
 cat("Done.\n")
 
-######################################## END ###################################
-# ── Session info (for reproducibility — required for journal submission) ───────
-sessionInfo()

@@ -1,14 +1,14 @@
 ###############################################################################
 ##  02_single_protein_models.R                                               ##
 ##                                                                           ##
-##  Purpose : Diagnostic phase — multicollinearity check, BioPCS severity   ##
+##  Purpose : Diagnostic phase — multicollinearity check, BioPCS severity    ##
 ##            clustering (Serglycin tertiles), and initial 2-protein         ##
 ##            logistic model (GLM before Firth correction)                   ##
-##  Depends : Run 01_QC_exploratory.R first (needs: tab, df with log cols)  ##
-##  Input   : longcovid_extended_table.csv (re-loaded at line ~290)         ##
+##  Depends : Run 01_QC_exploratory.R first (needs: tab, df with log cols)   ##
+##  Input   : longcovid_extended_table.csv                                   ##
 ##  Produces: mod_diag, df with BioPCS + prob columns, initial ROC plots     ##
 ##                                                                           ##
-##  Run order: 2 of 5                                                        ##
+##  Run order: 2 of 8                                                        ##
 ###############################################################################
 
 ###################### DIAGNOSTIC PHASE ###########################
@@ -251,8 +251,8 @@ grid <- expand.grid(
   log_Siglec9 = y_range
 )
 
-grid$prob <- predict(mod_diag, newdata = grid, type = "response")
-
+grid$prob <- predict(mod_diag, newdata = grid, type = "response") 
+df$prob   <- predict(mod_diag, type = "response")
 # Plot with correct contour
 ggplot() +
   geom_point(data = df,
@@ -278,17 +278,3 @@ ggplot() +
 ## probability < 0.742
 
 ######## TIME IMPACT CAN NOT BE TESTED !!!!!!!! ################################
-
-################ NBL.1 and Siglec-9 "back up" each other, represent partially independent axes, and their interaction matters ##########
-suppressPackageStartupMessages({
-  library(dplyr)
-  library(pROC)
-  library(car)       # VIF
-  library(broom)
-})
-
-# ---- Load your table (adjust path) ----
-tab <- read.table("datasets/longcovid_extended_table.csv", sep="\t", header=TRUE, check.names=TRUE)
-
-#################### ONLY NBL1 x Siglec9 ##############################################
-# ---- Build analysis data frame ----

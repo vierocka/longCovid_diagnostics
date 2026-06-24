@@ -803,6 +803,13 @@ print(TOP %>% dplyr::select(fp_rate, symptom, prev_ctrl, prev_cases, mcc, auc, f
 # frequency provides complementary evidence on which symptoms tend to enter multivariable predictive models consistently under resampling.
 
 ############### collinearity problem btw exhaustion and sleep
+
+# top8 is also used in the plots section below; define it once here
+top8 <- base_uni %>%
+  arrange(desc(auc)) %>%
+  slice_head(n = 8) %>%
+  pull(symptom)
+
 # extract variables
 df_symp <- mat[, c("exhaustion", "sleep_problems")]
 
@@ -865,11 +872,7 @@ library(patchwork)   # for 2x2 layout
 
 base_uni <- UNI %>% filter(fp_rate == 0)
 
-top8 <- base_uni %>%
-  arrange(desc(auc)) %>%
-  slice_head(n = 8) %>%
-  pull(symptom)
-
+# top8 already defined above (collinearity section); reuse it here
 # enforce consistent order
 symptom_order <- top8
 

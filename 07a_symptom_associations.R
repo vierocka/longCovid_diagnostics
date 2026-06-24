@@ -386,7 +386,7 @@ Counts2x2
 # write.table(Counts2x2, "counts_2x2_tables.tsv", sep="\t", quote=FALSE, col.names=NA)
 # LIMITATIONS!  
 # 1.) Controls appear structurally symptom-free (all controls are 0)  -> Complete separation in logistic regression; Inflated ORs; Potentially unreliable p-values; Diagnosis effect may reflect study design rather than biology
-# 2.) Sample size varies per symptom; Missingness may not be random; Comparisons across symptoms are not perfectly comparable
+# 2.) Sample size varies per symptom; Comparisons across symptoms are not perfectly comparable
 # 3.) Symptoms are binary
 # 4.) Time is treated as categorical
 # 5.) NOT TESTED - Which symptoms remain significant when others are included
@@ -395,5 +395,4 @@ Counts2x2
 # Some symptoms also differ between early and later time categories among cases. However, findings are based on separate univariate models, binary symptom coding, 
 # and may be influenced by structural differences between cases and controls. Causal or independent predictive conclusions cannot be drawn from this analysis alone.
 
-# -----------------------------------------------------------------------
-### RANDOM SYMPTOMS FLIPPING - "5 % noise" ###
+

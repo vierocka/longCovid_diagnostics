@@ -18,7 +18,7 @@
 ##                                                                           ##
 ##  Note    : Sebastian's Siglec-9 ×2 correction applied throughout         ##
 ##            Sensitivity analyses moved to 05_sensitivity.R                ##
-##  Run order: 4 of 6                                                        ##
+##  Run order: 4 of 8                                                        ##
 ###############################################################################
 ################################# INDEPENDENT COHORT #####################
 
@@ -52,6 +52,13 @@ table(newMAT$PCS)
 # he reported usage of a different algorithm to compute Siglec9 contrentractions
 newMAT$Siglec.9_corrected <- newMAT$Siglec.9 * 2
 
+# Add log_Serg to newMAT — not included in the original newDFred[, c(2,5,7)] subset.
+# rownames(newMAT) are the original integer row positions in newDF, so we can index back.
+.serg_col <- grep("serg|Serg|SERG", colnames(newDF), value = TRUE)[1]
+if (!is.na(.serg_col))
+  newMAT$log_Serg <- log(as.numeric(newDF[[.serg_col]])[as.integer(rownames(newMAT))])
+rm(.serg_col)
+
 summary(newMAT$NBL.1)
 # Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
 # 40.0   580.0   680.0   710.1   780.0  1980.0 
@@ -62,6 +69,43 @@ summary(newMAT$Siglec.9_corrected)
 table(newMAT$PCS)
 # 0   1 
 # 10 145 
+
+# ── Rebuild derivation df (needed if 03_ was not run in this session) ────
+if (!exists("tab") || !is.data.frame(get("tab"))) {
+  tab <- read.table("datasets/longcovid_extended_table.csv",
+                    sep = "\t", header = TRUE, check.names = TRUE)
+}
+
+if (!exists("df") || !is.data.frame(get("df"))) {
+  df <- tab %>%
+    transmute(
+      PCS       = as.numeric(PCS),
+      NBL1      = as.numeric(NBL.1),
+      Sig9      = as.numeric(Siglec.9),
+      Score     = Score,
+      Serglycin = as.numeric(Serglycin)
+    ) %>%
+    mutate(
+      log_NBL1      = log(NBL1),
+      log_Sig9      = log(Sig9),
+      log_Serg      = log(Serglycin),
+      log_Serglycin = log(Serglycin)
+    ) %>%
+    filter(complete.cases(PCS, log_NBL1, log_Sig9))
+}
+
+# Backfill columns that script 03 omits from df but script 04 needs.
+# Uses the same complete-case index that script 03 uses when subsetting tab.
+.cc_idx <- complete.cases(tab[, c("PCS", "NBL.1", "Siglec.9")])
+if (!"Score" %in% colnames(df))
+  df$Score <- tab$Score[.cc_idx]
+if (!"log_Serglycin" %in% colnames(df)) {
+  df$log_Serglycin <- log(as.numeric(tab$Serglycin)[.cc_idx])
+  df$log_Serg      <- df$log_Serglycin
+} else if (!"log_Serg" %in% colnames(df)) {
+  df$log_Serg <- df$log_Serglycin
+}
+rm(.cc_idx)
 
 # ── Derivation scaling parameters ────────────────────────────────────────
 mean_NBL1 <- mean(df$log_NBL1)

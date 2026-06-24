@@ -1,18 +1,18 @@
 ###############################################################################
 ##  03_multivariate_Firth.R                                                  ##
 ##                                                                           ##
-##  Purpose : Two-protein Firth penalised logistic regression (NBL-1 +      ##
+##  Purpose : Two-protein Firth penalised logistic regression (NBL-1 +       ##
 ##            Siglec-9). Addresses near-separation in the derivation cohort. ##
 ##            Includes bootstrap optimism correction (B=500), calibration    ##
 ##            via rms, decision boundary plots, and Serglycin uncertainty    ##
-##            zone analysis.                                                  ##
+##            zone analysis.                                                 ##
 ##  Depends : Run 01_QC_exploratory.R first                                  ##
-##  Input   : longcovid_extended_table.csv (re-loaded at line ~248)         ##
-##  Produces: df, fit_add (Firth 2-protein), fit_z, bootstrap_auc_firth()   ##
+##  Input   : longcovid_extended_table.csv                                   ##
+##  Produces: df, fit_add (Firth 2-protein), fit_z, bootstrap_auc_firth()    ##
 ##            Decision boundary figures (TIFF + PDF)                         ##
 ##                                                                           ##
-##  Key result: Apparent AUC = 0.968; optimism-corrected = 0.974            ##
-##  Run order: 3 of 5                                                        ##
+##  Key result: Apparent AUC = 0.968; optimism-corrected = 0.974             ##
+##  Run order: 3 of 8                                                        ##
 ###############################################################################
 
 # Assumes columns exist: PCS (0/1), NBL.1, Siglec-9
@@ -286,8 +286,7 @@ df_pcs <- data.frame(
 # PCS+ subset
 df_pcs <- tab %>%
   filter(PCS == 1, !is.na(Serglycin)) %>%
-  mutate(time = as.numeric(PCSinTime))
-
+  mutate(time = as.numeric(PCSinTime), severity=Score)  
 # Summary
 serg_summary <- aggregate(Serglycin ~ time, data=df_pcs, function(x)
   c(n=length(x),
@@ -841,6 +840,3 @@ cat("Severity:\n")
 print(tab$Score[complete.cases(tab[,c("PCS","NBL.1","Siglec.9")])][false_pos])
 # 0 0 0 0 0
 
-####################################################################
-################################# INDEPENDENT COHORT #####################
-############################ Time T1 #############################################
