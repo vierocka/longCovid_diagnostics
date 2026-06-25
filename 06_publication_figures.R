@@ -17,7 +17,7 @@
 ##            (needs: df3, newMAT3, fit3_z, fit2_z_ref, prob_val3,          ##
 ##             prob_val2_ref, cut3_valid, cut2_ref, smooth_interp())        ##
 ##  Produces: figures/ directory (TIFF + PDF)                               ##
-##  Run order: 6 of 8                                                        ##
+##  Run order: 6 of 10                                                        ##
 ###############################################################################
 
 
@@ -141,8 +141,8 @@ p <- ggplot(plot_df, aes(x = FPR, y = TPR,
 
 print(p)
 
-ggsave("ROC_3protein_smoothed.tiff", plot = p, width = 6.5, height = 5.5, dpi = 300, device = "tiff", compression = "lzw")
-ggsave("ROC_3protein_smoothed.pdf", plot = p, width = 6.5, height = 5.5)
+ggsave("figures/ROC_3protein_smoothed.tiff", plot = p, width = 6.5, height = 5.5, dpi = 300, device = "tiff", compression = "lzw")
+ggsave("figures/ROC_3protein_smoothed.pdf", plot = p, width = 6.5, height = 5.5)
 ################################################################################
 
 ###############################################################################
@@ -406,10 +406,10 @@ fig <- (pA | pB | pC) +
 
 print(fig)
 
-ggsave("Serglycin_recovery_figure.tiff",
+ggsave("figures/Serglycin_recovery_figure.tiff",
        plot = fig, width = 13, height = 5,
        dpi = 300, device = "tiff", compression = "lzw")
-ggsave("Serglycin_recovery_figure.pdf",
+ggsave("figures/Serglycin_recovery_figure.pdf",
        plot = fig, width = 13, height = 5)
 
 cat("\nDone.\n")
@@ -737,10 +737,10 @@ fig <- (pA | pB | pC) +
 
 print(fig)
 
-ggsave("Serglycin_recovery_figure.tiff",
+ggsave("figures/Serglycin_recovery_figure_v2.tiff",
        plot = fig, width = 13, height = 5,
        dpi = 300, device = "tiff", compression = "lzw")
-ggsave("Serglycin_recovery_figure.pdf",
+ggsave("figures/Serglycin_recovery_figure_v2.pdf",
        plot = fig, width = 13, height = 5)
 
 cat("\nDone.\n")
@@ -1069,10 +1069,10 @@ fig <- (pA | pB | pC) +
 
 print(fig)
 
-ggsave("Serglycin_recovery_figure_v2.tiff",
+ggsave("figures/Serglycin_recovery_figure_v3.tiff",
        plot = fig, width = 13, height = 5,
        dpi = 300, device = "tiff", compression = "lzw")
-ggsave("Serglycin_recovery_figure_v2.pdf",
+ggsave("figures/Serglycin_recovery_figure_v3.pdf",
        plot = fig, width = 13, height = 5)
 
 cat("\nDone.\n")
@@ -1203,10 +1203,10 @@ p2 <- ggplot(plot_df2, aes(x = FPR, y = TPR,
 
 print(p2)
 
-ggsave("ROC_2protein_smoothed.tiff",
+ggsave("figures/ROC_2protein_smoothed.tiff",
        plot = p2, width = 6.5, height = 5.5,
        dpi = 300, device = "tiff", compression = "lzw")
-ggsave("ROC_2protein_smoothed.pdf",
+ggsave("figures/ROC_2protein_smoothed.pdf",
        plot = p2, width = 6.5, height = 5.5)
 
 cat("Done.\n")

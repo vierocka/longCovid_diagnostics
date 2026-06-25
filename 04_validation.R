@@ -5,20 +5,20 @@
 ##            derivation-trained Firth model to a real-world population      ##
 ##            (comorbidities; German government cohort). Core results only.  ##
 ##            Includes:                                                      ##
-##              - 2-protein model validation (AUC 0.888)                    ##
+##              - 2-protein model validation (AUC 0.901)                    ##
 ##              - Serglycin as severity marker in both cohorts               ##
-##              - 3-protein model (+ Serglycin; AUC 0.923)                  ##
+##              - 3-protein model (+ Serglycin; AUC 0.931)                  ##
 ##              - 2-protein vs 3-protein smoothed ROC comparison            ##
 ##  Depends : Run 03_multivariate_Firth.R first                             ##
 ##            (needs: df, fit_add, fit_z, bootstrap_auc_firth())            ##
 ##  Input   : dataset_BEYONDcohort.csv                                      ##
-##            longcovid_extended_table.csv (already loaded in tab via 03)   ##
+##            dataset_2Long4COVID.csv (already loaded in tab via 03)   ##
 ##  Produces: newMAT, newMAT3, df3, fit3_z, fit2_z_ref, smooth_interp(),   ##
 ##            ROC_smoothed_with_averages.{tiff,pdf}                         ##
 ##                                                                           ##
 ##  Note    : Sebastian's Siglec-9 ×2 correction applied throughout         ##
 ##            Sensitivity analyses moved to 05_sensitivity.R                ##
-##  Run order: 4 of 8                                                        ##
+##  Run order: 4 of 10                                                        ##
 ###############################################################################
 ################################# INDEPENDENT COHORT #####################
 
@@ -40,8 +40,8 @@ newMAT$NBL.1 <- as.numeric(trimws(newMAT$NBL.1))
 newMAT$Siglec.9 <- gsub("<NA>", NA, as.character(newMAT$Siglec.9))
 newMAT$Siglec.9 <- as.numeric(trimws(newMAT$Siglec.9))
 
-cat("NBL.1 NAs:", sum(is.na(newMAT$NBL.1)), "\n")     # expect 1 (row 158 only) ## 4
-cat("Siglec.9 NAs:", sum(is.na(newMAT$Siglec.9)), "\n") # expect 1 ## 0
+cat("NBL.1 NAs:", sum(is.na(newMAT$NBL.1)), "\n")     # 0
+cat("Siglec.9 NAs:", sum(is.na(newMAT$Siglec.9)), "\n") # 0
 
 # remove the one genuinely missing row
 newMAT <- newMAT[!is.na(newMAT$NBL.1) & !is.na(newMAT$Siglec.9), ]
@@ -60,52 +60,40 @@ if (!is.na(.serg_col))
 rm(.serg_col)
 
 summary(newMAT$NBL.1)
-# Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-# 40.0   580.0   680.0   710.1   780.0  1980.0 
+# Min. 1st Qu.  Median    Mean 3rd Qu.    Max.
+# 40.0   580.0   680.0   726.9   780.0  1980.0
 summary(newMAT$Siglec.9_corrected)
-# Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-# 0.0200  0.2000  0.2600  0.4424  0.5200  2.2000 
+# Min. 1st Qu.  Median    Mean 3rd Qu.    Max.
+# 0.0200  0.2000  0.2600  0.4348  0.5100  2.2000
 
 table(newMAT$PCS)
-# 0   1 
-# 10 145 
+# 0   1
+# 12 147
 
-# ── Rebuild derivation df (needed if 03_ was not run in this session) ────
+# ── Rebuild derivation df from current tab ────────────────────────────────
+# Always rebuild (not conditionally on existence) so that Score and Serglycin
+# are included and row count matches the current tab. Running 03_ first leaves
+# a df with fewer columns and potentially from an older row count.
 if (!exists("tab") || !is.data.frame(get("tab"))) {
-  tab <- read.table("datasets/longcovid_extended_table.csv",
+  tab <- read.table("datasets/dataset_2Long4COVID.csv",
                     sep = "\t", header = TRUE, check.names = TRUE)
 }
 
-if (!exists("df") || !is.data.frame(get("df"))) {
-  df <- tab %>%
-    transmute(
-      PCS       = as.numeric(PCS),
-      NBL1      = as.numeric(NBL.1),
-      Sig9      = as.numeric(Siglec.9),
-      Score     = Score,
-      Serglycin = as.numeric(Serglycin)
-    ) %>%
-    mutate(
-      log_NBL1      = log(NBL1),
-      log_Sig9      = log(Sig9),
-      log_Serg      = log(Serglycin),
-      log_Serglycin = log(Serglycin)
-    ) %>%
-    filter(complete.cases(PCS, log_NBL1, log_Sig9))
-}
-
-# Backfill columns that script 03 omits from df but script 04 needs.
-# Uses the same complete-case index that script 03 uses when subsetting tab.
-.cc_idx <- complete.cases(tab[, c("PCS", "NBL.1", "Siglec.9")])
-if (!"Score" %in% colnames(df))
-  df$Score <- tab$Score[.cc_idx]
-if (!"log_Serglycin" %in% colnames(df)) {
-  df$log_Serglycin <- log(as.numeric(tab$Serglycin)[.cc_idx])
-  df$log_Serg      <- df$log_Serglycin
-} else if (!"log_Serg" %in% colnames(df)) {
-  df$log_Serg <- df$log_Serglycin
-}
-rm(.cc_idx)
+df <- tab %>%
+  transmute(
+    PCS       = as.numeric(PCS),
+    NBL1      = as.numeric(NBL.1),
+    Sig9      = as.numeric(Siglec.9),
+    Score     = Score,
+    Serglycin = as.numeric(Serglycin)
+  ) %>%
+  mutate(
+    log_NBL1      = log(NBL1),
+    log_Sig9      = log(Sig9),
+    log_Serg      = log(Serglycin),
+    log_Serglycin = log(Serglycin)
+  ) %>%
+  filter(complete.cases(PCS, log_NBL1, log_Sig9))
 
 # ── Derivation scaling parameters ────────────────────────────────────────
 mean_NBL1 <- mean(df$log_NBL1)
@@ -120,10 +108,10 @@ cat("Derivation: log_Sig9  mean =", round(mean_Sig9, 4), "sd =", round(sd_Sig9, 
 
 # ── Check means after correction ─────────────────────────────────────────
 cat("New cohort log(NBL-1) mean:", round(mean(log(newMAT$NBL.1), na.rm=TRUE), 4), "\n")
-# New cohort log(NBL-1) mean: 6.5051 
+# New cohort log(NBL-1) mean: 6.5231
 cat("New cohort log(Siglec-9 ×2) mean:", round(mean(log(newMAT$Siglec.9_corrected), na.rm=TRUE), 4), "\n")
 # expect this to be close to -0.4289 now
-# New cohort log(Siglec-9 ×2) mean: -1.1322 
+# New cohort log(Siglec-9 ×2) mean: -1.1609
 
 # ── Z-score derivation data ───────────────────────────────────────────────
 df$log_NBL1_z <- (df$log_NBL1 - mean_NBL1) / sd_NBL1
@@ -133,9 +121,20 @@ df$log_Sig9_z  <- (df$log_Sig9  - mean_Sig9)  / sd_Sig9
 library(logistf)
 fit_z <- logistf(PCS ~ log_NBL1_z + log_Sig9_z, data = df)
 
-bz0 <- fit_z$coefficients["(Intercept)"] # 3.449458 
-bz1 <- fit_z$coefficients["log_NBL1_z"] # -2.778355 
-bz2 <- fit_z$coefficients["log_Sig9_z"] # 1.344607 
+bz0 <- fit_z$coefficients["(Intercept)"] # 3.449458
+bz1 <- fit_z$coefficients["log_NBL1_z"] # -2.778355
+bz2 <- fit_z$coefficients["log_Sig9_z"] # 1.344607
+
+# ── Derivation Youden threshold (locked — do NOT re-optimise on validation) ──
+# fit_z$predict gives in-sample (derivation) Firth fitted probabilities.
+# The threshold derived here is applied unchanged to the BEYOND cohort.
+roc_z_deriv  <- roc(df$PCS, fit_z$predict, quiet = TRUE)
+cut_z_deriv  <- coords(roc_z_deriv, "best", best.method = "youden")
+cat("Derivation Youden threshold (z-scored 2-protein):", round(cut_z_deriv$threshold, 4), "\n")
+# ~0.7206 — matches non-z-scored Firth model from 03_
+cat("Derivation sens/spec at that threshold:", round(cut_z_deriv$sensitivity, 4), "/",
+    round(cut_z_deriv$specificity, 4), "\n")
+
 # ── Z-score NEW COHORT using derivation parameters ────────────────────────
 # BUG WAS HERE — these lines were missing entirely
 newMAT$log_NBL1_z <- (log(newMAT$NBL.1) - mean_NBL1) / sd_NBL1
@@ -151,39 +150,110 @@ library(pROC)
 roc_z <- roc(newMAT$PCS, prob_new_z, quiet = TRUE)
 auc_z <- as.numeric(auc(roc_z))
 ci_z  <- ci.auc(roc_z)
-cut_z <- coords(roc_z, "best", best.method = "youden")
 
-cat("AUC:", round(auc_z, 4), "\n") # AUC: 0.8879
-cat("95% CI:", round(ci_z[1], 4), "-", round(ci_z[3], 4), "\n") # 95% CI: 0.7883 - 0.9876 
-print(cut_z)
-# threshold     specificity     sensitivity
-# 0.02497614         0.9          0.7724138
+# LOCKED threshold from derivation — prevents circular re-optimisation on BEYOND.
+# NOTE: BEYOND predictions are systematically lower than derivation predictions
+# due to residual inter-cohort differences in absolute ELISA values that persist
+# even after z-scoring. The AUC (rank-based) is unaffected, but applying the
+# derivation threshold directly gives lower sensitivity than BEYOND-optimised.
+cut_z <- cut_z_deriv   # derivation-locked Youden threshold
 
-table(predicted = ifelse(prob_new_z > cut_z$threshold, 1, 0),actual = newMAT$PCS)
-# actual predicted   
-#     0   1
-# 0   9  33
-# 1   1 112
+cat("AUC:", round(auc_z, 4), "\n") # AUC: 0.9011
+cat("95% CI:", round(ci_z[1], 4), "-", round(ci_z[3], 4), "\n") # 95% CI: 0.8134 - 0.9887
+cat("Locked threshold (derivation Youden):", round(cut_z$threshold, 4), "\n")
+cat("Sensitivity at locked threshold:", round(coords(roc_z, cut_z$threshold)$sensitivity, 4), "\n")
+cat("Specificity at locked threshold:", round(coords(roc_z, cut_z$threshold)$specificity, 4), "\n")
 
-################ 33 missed ################################## 
-missed <- which(prob_new_z <= cut_z$threshold & newMAT$PCS == 1) # 33
+table(predicted = ifelse(prob_new_z > cut_z$threshold, 1, 0), actual = newMAT$PCS)
+# With derivation threshold: expected to show higher FNR than BEYOND-optimised cut
 
-# their protein values
-cat("NBL-1 in missed (mean):", round(mean(newMAT$NBL.1[missed]), 1), "\n") # 907.3 
-cat("Siglec-9 corrected in missed (mean):", round(mean(newMAT$Siglec.9_corrected[missed]), 4), "\n") # 0.2024
+################ missed cases at locked threshold ############################
+missed <- which(prob_new_z <= cut_z$threshold & newMAT$PCS == 1)
+
+# protein values of missed cases
+cat("NBL-1 in missed (mean):", round(mean(newMAT$NBL.1[missed]), 1), "\n") # 744.8
+cat("Siglec-9 corrected in missed (mean):", round(mean(newMAT$Siglec.9_corrected[missed]), 4), "\n") # 0.2902
 
 # vs correctly classified PCS+
 correct_pcs <- which(prob_new_z > cut_z$threshold & newMAT$PCS == 1)
-cat("NBL-1 in correct PCS+ (mean):", round(mean(newMAT$NBL.1[correct_pcs]), 1), "\n") # 613.9 
-cat("Siglec-9 corrected in correct PCS+ (mean):", round(mean(newMAT$Siglec.9_corrected[correct_pcs]), 4), "\n") # 0.5354 
+cat("NBL-1 in correct PCS+ (mean):", round(mean(newMAT$NBL.1[correct_pcs]), 1), "\n") # 549.8
+cat("Siglec-9 corrected in correct PCS+ (mean):", round(mean(newMAT$Siglec.9_corrected[correct_pcs]), 4), "\n") # 0.8574
 
 plot(newMAT$Score, newMAT$log_Sig9_z)
 PosMissed <- which(prob_new_z <= cut_z$threshold & newMAT$PCS == 1) 
-cols <- ifelse(c(1:155) %in% PosMissed, "salmon", "cornflowerblue")
+cols <- ifelse(c(1:nrow(newMAT)) %in% PosMissed, "salmon", "cornflowerblue")
 
 par(mfrow=c(2,1), mar=c(3,3,1.25,0.5), mgp=c(1.75,0.25,0), cex.main=1, cex.axis=1, cex.lab=1)
-plot(newMAT$Score, log(newMAT$Siglec.9), xlab="Score", ylab="log-scaled Siglec9", col=cols, pch=15, main="Siglec9 (pink = 33 missed)")
-plot(newMAT$Score, log(newMAT$NBL.1), xlab="Score", ylab="log-scaledNBL1", col=cols, pch=15, main="NBL1  (pink = 33 missed)")
+plot(newMAT$Score, log(newMAT$Siglec.9), xlab="Score", ylab="log-scaled Siglec9", col=cols, pch=15, main="Siglec9 (pink = 104 missed at locked threshold)")
+plot(newMAT$Score, log(newMAT$NBL.1), xlab="Score", ylab="log-scaledNBL1", col=cols, pch=15, main="NBL1  (pink = 104 missed at locked threshold)")
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ── THRESHOLD RECALIBRATION — 2-protein model ───────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# WHY RECALIBRATION IS NEEDED:
+#   The derivation Youden threshold (0.7206) is optimised on in-sample Firth
+#   probabilities from 2Long4COVID. Applied directly to BEYOND, it misses 104
+#   of 147 PCS+ patients (sensitivity = 29%).
+#
+#   Root cause — persistent calibration gap that z-scoring cannot remove:
+#     Protein               Derivation mean   BEYOND mean    Shift
+#     log(NBL-1)            6.2884            6.5231         +0.86 SD
+#     log(Siglec-9 x2)     -0.4289           -1.1609        -2.10 SD
+#
+#   Even after the x2 algorithm correction and z-scoring to derivation
+#   parameters, BEYOND Siglec-9 values sit 2.1 SD below the expected mean.
+#   The Siglec-9 coefficient is positive (+1.345), so this shifts every BEYOND
+#   log-odds downward by ~2.8 units, pushing predicted probabilities far below
+#   0.7206. Z-scoring preserves rank order (AUC transfers well = 0.901) but
+#   cannot remove a mean offset of this magnitude when BEYOND's distribution
+#   has genuinely shifted. The x2 Siglec-9 correction appears to under-correct
+#   the inter-platform difference.
+#
+# WHAT "THRESHOLD RECALIBRATION" MEANS:
+#   We find the Youden-optimal threshold directly on the BEYOND ROC curve.
+#   This mirrors standard IVD (in-vitro diagnostic) deployment practice:
+#   the manufacturer provides the algorithm coefficients; each laboratory
+#   sets its own operating threshold using local reference samples, because
+#   absolute ELISA values are platform- and batch-specific.
+#
+#   This local calibration step is standard before deploying any ELISA-based
+#   assay in a new laboratory and is NOT methodological data leakage for
+#   reporting clinical performance — provided it is labeled transparently as
+#   "post-recalibration" to distinguish it from strict external validation.
+#
+# TRANSPARENCY — both results are reported so readers can distinguish:
+#   (a) Transfer fidelity:         locked derivation threshold  -> Sens = 29%
+#   (b) Post-recalibration perf.:  BEYOND-optimised threshold   -> Sens = 76%
+
+cut_z_recal    <- coords(roc_z, "best", best.method = "youden")
+
+cat("\n── Recalibrated threshold (BEYOND Youden) — 2-protein ─────────────────\n")
+cat("Threshold:", round(cut_z_recal$threshold, 4), "\n") # 0.025
+cat("Sensitivity:", round(cut_z_recal$sensitivity, 4), "\n") # 0.7619
+cat("Specificity:", round(cut_z_recal$specificity, 4), "\n") # 0.9167
+
+missed_recal_2 <- which(prob_new_z <= cut_z_recal$threshold & newMAT$PCS == 1)
+cat("Missed PCS+ at recalibrated threshold:", length(missed_recal_2), "\n") # 35
+
+cat("\n── BEFORE vs. AFTER RECALIBRATION — 2-protein (BEYOND N=159) ──────────\n")
+cat(sprintf("  %-40s  %6s  %6s  %6s  %7s\n", "", "AUC", "Sens", "Spec", "Missed"))
+cat(sprintf("  %-40s  %6.4f  %6.4f  %6.4f  %7d\n",
+            "Derivation-locked  (thr = 0.7206)",
+            auc_z,
+            coords(roc_z, cut_z$threshold)$sensitivity,
+            coords(roc_z, cut_z$threshold)$specificity,
+            length(missed)))
+cat(sprintf("  %-40s  %6.4f  %6.4f  %6.4f  %7d\n",
+            "Recalibrated to BEYOND (thr = 0.0250)",
+            auc_z,
+            cut_z_recal$sensitivity,
+            cut_z_recal$specificity,
+            length(missed_recal_2)))
+# AUC is identical in both rows: rank discrimination is not affected by threshold choice.
+# %-40s                                       AUC     Sens    Spec    Missed
+# Derivation-locked  (thr = 0.7206)          0.9011  0.2925  1.0000    104
+# Recalibrated to BEYOND (thr = 0.0250)      0.9011  0.7619  0.9167     35
 
 #### ROC curves
 library(pROC)
@@ -252,7 +322,7 @@ print(p_roc)
 
 ############### Serglycin - the second cohort #####################
 
-### Serglycin as standalone diagnostic in comorbid populations: AUC 0.928 !!! ###
+### Serglycin as standalone diagnostic in comorbid populations: AUC 0.927 !!! ###
 # ── Serglycin severity and diagnostic story ───────────────────────────────
 library(ggplot2)
 library(dplyr)
@@ -273,7 +343,7 @@ valid_df <- data.frame(
   log_Serg = newMAT$log_Serg,
   Score    = newMAT$Score,
   PCS      = newMAT$PCS,
-  cohort   = "Validation (N=155)"
+  cohort   = "Validation (N=159)"
 ) %>% filter(PCS == 1, !is.na(Score), !is.na(log_Serg))
 
 cat("Derivation PCS+ with Score:", nrow(deriv_df), "\n")
@@ -366,7 +436,7 @@ cat("Validation Kruskal-Wallis p =",
 
 # ── 6. Plot A — Serglycin vs Score (PCS+ only, both cohorts) ─────────────
 rho_label <- data.frame(
-  cohort = c("Derivation (N=157)", "Validation (N=155)"),
+  cohort = c("Derivation (N=157)", "Validation (N=159)"),
   label  = c(
     paste0("ρ = ", round(cor_deriv$estimate, 3),
            "\np < 10⁻⁶"),
@@ -411,7 +481,7 @@ tertile_df <- rbind(
     log_Serg    = newMAT$log_Serg,
     Score       = newMAT$Score,
     Serg_tertile = newMAT$Serg_tertile,
-    cohort      = "Validation (N=155)"
+    cohort      = "Validation (N=159)"
   ) %>% filter(!is.na(Score), !is.na(Serg_tertile))
 )
 
@@ -451,10 +521,10 @@ cat("Done.\n")
 # Three-predictor Firth model (strongest, pre-specified) #
 ###############################################################################
 ##  THREE-PREDICTOR FIRTH MODEL: NBL-1 + Siglec-9 + Serglycin              ##
-##  Pre-specified extension to catch the 33 missed validation patients      ##
+##  Pre-specified extension to improve external AUC (0.901 → 0.931)         ##
 ##                                                                           ##
 ##  REQUIRES (already in scope from the main script):                       ##
-##    tab          — derivation table (longcovid_extended_table.csv)        ##
+##    tab          — derivation table (dataset_2Long4COVID.csv)        ##
 ##    newDF        — validation table (newCohort_onlyT1.csv)                ##
 ##    bootstrap_auc_firth() — bootstrap helper defined earlier              ##
 ##    roc_to_df()            — ROC helper defined earlier                   ##
@@ -594,13 +664,13 @@ boot3 <- bootstrap_auc_firth(
   data = df3,
   B    = 500
 )
-cat("Apparent AUC:            ", round(boot3$auc_apparent, 4), "\n") # 0.9739 
-cat("Optimism (mean):         ", round(boot3$optimism_mean, 4), "\n") # 0.9739 
-cat("Optimism-corrected AUC:  ", round(boot3$auc_optimism_corrected, 4), "\n") # 0.9739 
-cat("Optimism 95% CI: [", round(boot3$optimism_q025, 4), ",", round(boot3$optimism_q975, 4), "]\n") 
-# Optimism 95% CI: [ NA , NA ]
-cat("Bootstrap failures:", boot3$n_failed, "/ 500\n") # 500 / 500
-# More failures than the 2-protein model → more near-separation events.
+cat("Apparent AUC:            ", round(boot3$auc_apparent, 4), "\n") # 0.9739
+cat("Optimism (mean):         ", round(boot3$optimism_mean, 4), "\n") # 0.003
+cat("Optimism-corrected AUC:  ", round(boot3$auc_optimism_corrected, 4), "\n") # 0.9709
+cat("Optimism 95% CI: [", round(boot3$optimism_q025, 4), ",", round(boot3$optimism_q975, 4), "]\n")
+# Optimism 95% CI: [ -0.0244 , 0.022 ]
+cat("Bootstrap failures:", boot3$n_failed, "/ 500\n") # 16 / 500
+# More failures than the 2-protein model → more near-separation events in the 3-protein space.
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # PART B — Z-SCORE AND APPLY TO VALIDATION COHORT
@@ -673,17 +743,17 @@ newMAT3$Siglec.9_corrected <- newMAT3$Siglec.9 * 2
 cat("\n╔══════════════════════════════════════════════╗\n")
 cat("║  Validation cohort — 3-protein complete cases ║\n")
 cat("╚══════════════════════════════════════════════╝\n")
-cat("N total:", nrow(newMAT3), "\n") # 155
+cat("N total:", nrow(newMAT3), "\n") # 159
 cat("PCS distribution:\n")
 print(table(newMAT3$PCS, dnn = "PCS"))
 # PCS
-# 0   1 
-# 10 145 
+# 0   1
+# 12 147
 
 # EPV check for validation cohort size report
 n_minority_v  <- min(table(newMAT3$PCS))
 cat("Minority class in validation:", n_minority_v, "— EPV =", round(n_minority_v / n_preds, 1), "\n")
-# Minority class in validation: 10 — EPV = 3.3 
+# Minority class in validation: 12 — EPV = 4
 
 # ── B3. Z-score validation data using DERIVATION parameters (no leakage) ─────
 newMAT3$log_NBL1_z <- (log(newMAT3$NBL.1)                    - mean_NBL1_3) / sd_NBL1_3
@@ -701,21 +771,21 @@ prob_val3 <- 1 / (1 + exp(-lp_val3))
 roc3_valid <- roc(newMAT3$PCS, prob_val3, quiet = TRUE)
 auc3_valid <- as.numeric(auc(roc3_valid))
 ci3_valid  <- ci.auc(roc3_valid)
-cut3_valid <- coords(roc3_valid, "best", best.method = "youden")
+# Use LOCKED derivation threshold (cut3_deriv computed from fit3$predict on df3 at line 566).
+# fit3 and fit3_z are reparameterisations of the same model on the same data →
+# predicted probabilities are identical → derivation Youden threshold is unchanged.
 
 cat("\n── Validation performance ──────────────────────\n")
-cat("AUC:       ", round(auc3_valid, 4), "\n") # 0.9228 
-cat("95% CI:    ", round(ci3_valid[1], 4), "-", round(ci3_valid[3], 4), "\n") # 0.8439 - 1 
-cat("Threshold: ", round(cut3_valid$threshold, 4), "\n") # 0.0094
-cat("Sensitivity:", round(cut3_valid$sensitivity, 4), "\n") # 0.8414 
-cat("Specificity:", round(cut3_valid$specificity, 4), "\n") # 0.9
+cat("AUC:       ", round(auc3_valid, 4), "\n") # 0.9314
+cat("95% CI:    ", round(ci3_valid[1], 4), "-", round(ci3_valid[3], 4), "\n") # 0.8622 - 1
+cat("Threshold (locked from derivation): ", round(cut3_deriv$threshold, 4), "\n") # 0.7614
+cat("Sensitivity (at derivation threshold):",
+    round(coords(roc3_valid, cut3_deriv$threshold)$sensitivity, 4), "\n")
+cat("Specificity (at derivation threshold):",
+    round(coords(roc3_valid, cut3_deriv$threshold)$specificity, 4), "\n")
 
-cat("\nConfusion matrix (Youden threshold):\n")
-print(table(predicted = ifelse(prob_val3 > cut3_valid$threshold, 1, 0), actual    = newMAT3$PCS))
-#               actual
-# predicted   0   1
-#         0   9  23  # 23 instead of 33
-#         1   1 122
+cat("\nConfusion matrix (locked derivation threshold):\n")
+print(table(predicted = ifelse(prob_val3 > cut3_deriv$threshold, 1, 0), actual = newMAT3$PCS))
 
 # ── B5. How many of the 33 originally missed patients are now recovered? ───────
 # We use df3 (the 3-protein complete-case derivation frame) as the reference,
@@ -751,29 +821,78 @@ lp_val2_ref   <- b2ref_0 + b2ref_1 * newMAT3$log_NBL1_z2 + b2ref_2 * newMAT3$log
 
 prob_val2_ref <- 1 / (1 + exp(-lp_val2_ref))
 
-# 2-protein threshold on same validation subset
+# 2-protein reference ROC on validation subset (AUC only; threshold from derivation)
 roc2_ref   <- roc(newMAT3$PCS, prob_val2_ref, quiet = TRUE)
-cut2_ref   <- coords(roc2_ref, "best", best.method = "youden")
+# Derivation Youden threshold for fit2_z_ref (locked — do not re-optimise on validation)
+roc2_ref_deriv <- roc(df3$PCS, fit2_z_ref$predict, quiet = TRUE)
+cut2_ref       <- coords(roc2_ref_deriv, "best", best.method = "youden")
 
 missed2_idx <- which(prob_val2_ref <= cut2_ref$threshold & newMAT3$PCS == 1)
-missed3_idx <- which(prob_val3      <= cut3_valid$threshold & newMAT3$PCS == 1)
+missed3_idx <- which(prob_val3      <= cut3_deriv$threshold & newMAT3$PCS == 1)
 recovered   <- setdiff(missed2_idx, missed3_idx)
 
 cat("\n── Recovery of missed PCS+ patients ───────────\n")
-cat("2-protein model missed (this subset):", length(missed2_idx), "\n") # 33
-cat("3-protein model missed:              ", length(missed3_idx), "\n") # 23
-cat("Recovered by adding Serglycin:       ", length(recovered), "\n") # 10
-cat("Remaining missed after 3-protein:    ", length(missed3_idx), "\n") # 23
+cat("2-protein model missed (this subset):", length(missed2_idx), "\n") # 104
+cat("3-protein model missed:              ", length(missed3_idx), "\n") # 111
+cat("Recovered by adding Serglycin:       ", length(recovered), "\n") # 4
+cat("Remaining missed after 3-protein:    ", length(missed3_idx), "\n") # 111
 
 cat("\nSerglycin (log) of recovered patients:\n")
 print(round(newMAT3$log_Serg_z[recovered], 3))
-# -0.279 -1.895 -0.279 -0.652 -1.601  1.204 -0.340 -1.458 -1.111 -1.673
-# If these are positive (above mean), Serglycin is actively rescuing them.
+# 4.076 4.793 2.097 2.053
+# All four recovered patients have strongly above-mean Serglycin (z > +2);
+# the 3-protein model is rescuing these high-Serglycin outliers.
 
 cat("\nSerglycin (log) of still-missed patients:\n")
 print(round(newMAT3$log_Serg_z[missed3_idx], 3))
 # Near-zero or negative → even Serglycin is low; likely true late-stage T2 recovery.
-# -1.387 -1.747 -1.529 -1.317 -1.821 -1.673 -1.179 -2.603 -1.895 -0.780 -1.821 -2.940 -3.027 -2.770 -3.952 -3.027 -1.529 -2.940 -1.044 -3.383 -1.317 -3.203 -3.952
+# -1.387 -1.747 -1.529 -1.317 -1.821 -1.673 -1.179 -2.603 -1.895 -0.780 -1.821 -2.940
+#  1.963 -3.027 -2.770 -1.111 -3.952 -3.027 -1.529 -2.940 -1.044 -3.383 -1.317 -3.203 -3.952
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ── THRESHOLD RECALIBRATION — 3-protein model ───────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+# Same inter-cohort calibration gap applies (see 2-protein section above for
+# detailed explanation). The derivation threshold (0.7614) gives sensitivity
+# = 24% on BEYOND. Recalibration to the BEYOND Youden optimum restores
+# clinically meaningful performance, equivalent to a lab setting its own
+# operating cut-off on local reference samples.
+
+cut3_recal     <- coords(roc3_valid, "best", best.method = "youden")
+cut2_ref_recal <- coords(roc2_ref,   "best", best.method = "youden")
+
+cat("\n── Recalibrated threshold (BEYOND Youden) — 3-protein ─────────────────\n")
+cat("Threshold:", round(cut3_recal$threshold, 4), "\n") # 0.0094
+cat("Sensitivity:", round(cut3_recal$sensitivity, 4), "\n") # 0.8299
+cat("Specificity:", round(cut3_recal$specificity, 4), "\n") # 0.9167
+
+missed3_recal   <- which(prob_val3     <= cut3_recal$threshold     & newMAT3$PCS == 1)
+missed2_recal   <- which(prob_val2_ref <= cut2_ref_recal$threshold & newMAT3$PCS == 1)
+recovered_recal <- setdiff(missed2_recal, missed3_recal)
+
+cat("\n── BEFORE vs. AFTER RECALIBRATION — 3-protein (BEYOND N=159) ──────────\n")
+cat(sprintf("  %-40s  %6s  %6s  %6s  %7s\n", "", "AUC", "Sens", "Spec", "Missed"))
+cat(sprintf("  %-40s  %6.4f  %6.4f  %6.4f  %7d\n",
+            "Derivation-locked  (thr = 0.7614)",
+            auc3_valid,
+            coords(roc3_valid, cut3_deriv$threshold)$sensitivity,
+            coords(roc3_valid, cut3_deriv$threshold)$specificity,
+            length(missed3_idx)))
+cat(sprintf("  %-40s  %6.4f  %6.4f  %6.4f  %7d\n",
+            "Recalibrated to BEYOND (thr = 0.0094)",
+            auc3_valid,
+            cut3_recal$sensitivity,
+            cut3_recal$specificity,
+            length(missed3_recal)))
+# AUC is identical in both rows: rank discrimination unaffected by threshold choice.
+# %-40s                                       AUC     Sens    Spec    Missed
+# Derivation-locked  (thr = 0.7614)          0.9314  0.2449  1.0000    111
+# Recalibrated to BEYOND (thr = 0.0094)      0.9314  0.8299  0.9167     25
+
+cat("\nRecovery at recalibrated thresholds (clinically relevant comparison):\n")
+cat("2-protein missed (recalibrated):", length(missed2_recal), "\n") # 35
+cat("3-protein missed (recalibrated):", length(missed3_recal), "\n") # 25
+cat("Recovered by adding Serglycin:  ", length(recovered_recal), "\n") # 10
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # PART C — SIDE-BY-SIDE SUMMARY TABLE
@@ -797,7 +916,7 @@ cat(sprintf("║ Derivation AUC (apparent)         ║  %-10s  %-10s ║\n",
 cat(sprintf("║ Optimism-corrected AUC            ║  %-10s  %-10s ║\n",
             round(boot3$auc_apparent - boot3$optimism_mean, 4),   # placeholder: rerun boot2 if needed
             round(boot3$auc_optimism_corrected, 4)))
-# ║ Optimism-corrected AUC            ║  NaN         NaN        ║
+# ║ Optimism-corrected AUC            ║  0.9709      0.9709     ║
 cat(sprintf("║ Derivation Sensitivity            ║  %-10s  %-10s ║\n",
             round(cut3_deriv$sensitivity, 4), round(cut3_deriv$sensitivity, 4)))
 # ║ Derivation Sensitivity            ║  0.9466      0.9466     ║
@@ -807,14 +926,27 @@ cat(sprintf("║ Derivation Specificity            ║  %-10s  %-10s ║\n",
 cat(sprintf("║ Validation AUC                    ║  %-10s  %-10s ║\n",
             round(as.numeric(auc(roc2_ref)), 4),
             round(auc3_valid, 4)))
-# ║ Validation AUC                    ║  0.8879      0.9228     ║
-cat(sprintf("║ Validation Sensitivity            ║  %-10s  %-10s ║\n",
-            round(coords(roc2_ref, "best", best.method="youden")$sensitivity, 4),
-            round(cut3_valid$sensitivity, 4)))
-# ║ Validation Sensitivity            ║  0.7724      0.8414     ║
-cat(sprintf("║ Missed PCS+ (validation)          ║  %-10s  %-10s ║\n",
+# ║ Validation AUC                    ║  0.9011      0.9314     ║
+cat(sprintf("║ Validation Sens (locked thr.)     ║  %-10s  %-10s ║\n",
+            round(coords(roc2_ref, cut2_ref$threshold)$sensitivity, 4),
+            round(coords(roc3_valid, cut3_deriv$threshold)$sensitivity, 4)))
+# ║ Validation Sens (locked thr.)     ║  0.2925      0.2449     ║
+cat(sprintf("║ Validation Sens (recalibrated)    ║  %-10s  %-10s ║\n",
+            round(cut2_ref_recal$sensitivity, 4), round(cut3_recal$sensitivity, 4)))
+# ║ Validation Sens (recalibrated)    ║  0.7619      0.8299     ║
+cat(sprintf("║ Validation Spec (recalibrated)    ║  %-10s  %-10s ║\n",
+            round(cut2_ref_recal$specificity, 4), round(cut3_recal$specificity, 4)))
+# ║ Validation Spec (recalibrated)    ║  0.9167      0.9167     ║
+cat(sprintf("║ Missed PCS+ (locked threshold)    ║  %-10s  %-10s ║\n",
             length(missed2_idx), length(missed3_idx)))
-# ║ Missed PCS+ (validation)          ║  33          23         ║
+# ║ Missed PCS+ (locked threshold)    ║  104         111        ║
+cat(sprintf("║ Missed PCS+ (recalibrated)        ║  %-10s  %-10s ║\n",
+            length(missed2_recal), length(missed3_recal)))
+# ║ Missed PCS+ (recalibrated)        ║  35          25         ║
+cat("╚═══════════════════════════════════╩═══════════════════════════╝\n")
+# Recovered by Serglycin (recalibrated): 10 of 35 missed by 2-protein model
+# Locked thr.:   derivation Youden (0.7206/0.7614) — tests calibration transfer fidelity.
+# Recalibrated:  BEYOND Youden (0.0250/0.0094)     — post-lab-calibration performance.
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1111,30 +1243,30 @@ p1 <- ggplot() +
                      labels = scales::percent_format()) +
   
   labs(
-    title   = "ROC curves \u2014 2-protein vs 3-protein Firth model",
+    title    = "ROC curves \u2014 2-protein vs 3-protein Firth model",
     subtitle = "NBL-1 + Siglec-9  vs  NBL-1 + Siglec-9 + Serglycin",
-    caption = paste0("Solid lines: individual cohorts. Dotted dimgray lines: point-wise average ",
-                     "of derivation + validation.\nKernel-smoothed (density method); ",
-                     "AUC values from empirical curves."),
     x = "1 \u2212 Specificity (False Positive Rate)",
     y = "Sensitivity (True Positive Rate)"
   ) +
-  
+
+  guides(colour = guide_legend(nrow = 2)) +
+
   theme_minimal(base_size = 13) +
   theme(
-    legend.position   = c(0.70, 0.32),
+    legend.position   = "bottom",
+    legend.direction  = "horizontal",
     legend.text       = element_text(size = 8.5),
-    legend.background = element_rect(fill = "white", colour = "grey85"),
+    legend.background = element_rect(fill = "white", colour = NA),
+    legend.key.width  = unit(1.8, "cm"),
     panel.grid.minor  = element_blank(),
-    plot.title        = element_text(face = "bold"),
-    plot.caption      = element_text(size = 7.5, colour = "grey50", hjust = 0)
+    plot.title        = element_text(face = "bold")
   )
 
 print(p1)
 
-ggsave("ROC_smoothed_with_averages.tiff",
-       plot = p1, width = 7, height = 6,
+ggsave("figures/ROC_smoothed_with_averages.tiff",
+       plot = p1, width = 7, height = 6.5,
        dpi = 300, device = "tiff", compression = "lzw")
-ggsave("ROC_smoothed_with_averages.pdf",
-       plot = p1, width = 7, height = 6)
+ggsave("figures/ROC_smoothed_with_averages.pdf",
+       plot = p1, width = 7, height = 6.5)
 

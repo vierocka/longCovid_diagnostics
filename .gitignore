@@ -1,7 +1,4 @@
-  datasets/
-  .claude/
-  EOF
-
 datasets/
 .claude/
-
+.Rhistory
+*.Rhistory

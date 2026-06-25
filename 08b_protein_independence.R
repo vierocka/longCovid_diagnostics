@@ -17,16 +17,16 @@
 ##      independent of symptom burden.                                       ##
 ##    Part 3 - Temporal stability (T1 vs T2):                               ##
 ##      3-protein Firth model fit separately for T0+T1 and T0+T2 subsets.   ##
-##      T1: AUC=0.995 [0.984-1.000]; T2: AUC=0.959 [0.911-0.992].         ##
+##      T1: AUC=0.995 [0.984-1.000]; T2: AUC=0.959 [0.910-0.992].         ##
 ##      Overlapping CIs confirm stable discrimination across timepoints.     ##
 ##                                                                           ##
-##  Input   : longcovid_extended_table.csv                                  ##
+##  Input   : dataset_2Long4COVID.csv                                  ##
 ##            Requires objects from 08a in environment: mat, df_pcs,        ##
 ##            biomarker_names, symptom_names, top8, key_proteins, clusters  ##
 ##  Produces: boxplot figures (burden + cluster), ROC comparison, dot-      ##
 ##            whisker coefficient plots, temporal stability combined figure  ##
 ##                                                                           ##
-##  Run order: 8b of 8  (run after 08a in the same R session)              ##
+##  Run order: 8b of 10  (run after 08a in the same R session)              ##
 ###############################################################################
 
 ##############################
@@ -246,8 +246,8 @@ p_burden <- ggplot(plot_data_burden,
 
 print(p_burden)
 
-ggsave("boxplot_proteins_by_symptom_burden.png", p_burden, width = 11, height = 4.5, dpi = 300)
-ggsave("boxplot_proteins_by_symptom_burden.pdf", p_burden, width = 11, height = 4.5)
+ggsave("figures/boxplot_proteins_by_symptom_burden.png", p_burden, width = 11, height = 4.5, dpi = 300)
+ggsave("figures/boxplot_proteins_by_symptom_burden.pdf", p_burden, width = 11, height = 4.5)
 
 # -----------------------------------------------------------
 # PLOT B: Dominant cluster boxplots (FDR-corrected)
@@ -281,8 +281,8 @@ p_cluster <- ggplot(plot_data_cluster,
 
 print(p_cluster)
 
-ggsave("boxplot_proteins_by_dominant_cluster.png", p_cluster, width = 11, height = 4.5, dpi = 300)
-ggsave("boxplot_proteins_by_dominant_cluster.pdf",p_cluster, width = 11, height = 4.5)
+ggsave("figures/boxplot_proteins_by_dominant_cluster.png", p_cluster, width = 11, height = 4.5, dpi = 300)
+ggsave("figures/boxplot_proteins_by_dominant_cluster.pdf",p_cluster, width = 11, height = 4.5)
 
 
 # ============================================================
@@ -527,9 +527,9 @@ if (requireNamespace("patchwork", quietly = TRUE)) {
   
   print(p_combined)
   
-  ggsave("protein_homogeneity_combined.png",
+  ggsave("figures/protein_homogeneity_combined.png",
          p_combined, width = 13, height = 14, dpi = 300)
-  ggsave("protein_homogeneity_combined.pdf",
+  ggsave("figures/protein_homogeneity_combined.pdf",
          p_combined, width = 13, height = 14)
 }
 
@@ -678,7 +678,7 @@ perf_table <- data.frame(
 print(perf_table, digits = 3, row.names = FALSE)
 # Timepoint n_PCS n_Controls   AUC AUC_CI_lo AUC_CI_hi Sensitivity Specificity   PPV   NPV Threshold
 # T1    79         26 0.995     0.984     1.000       0.962       1.000 1.000 0.897     0.725
-# T2    52         26 0.959     0.911     0.992       0.904       0.962 0.979 0.833     0.747
+# T2    52         26 0.959     0.910     0.992       0.904       0.962 0.979 0.833     0.747
 
 # -----------------------------------------------------------
 # Coefficient comparison table
@@ -798,7 +798,7 @@ p_roc_tp <- ggplot(roc_df, aes(x = fpr, y = sensitivity, colour = model)) +
 print(p_roc_tp)
 
 # ggsave("ROC_temporal_stability_T1_vs_T2.png", p_roc_tp, width = 7, height = 7, dpi = 300)
-ggsave("~/Dropbox/Sebi/NatImm/Firth_model_3components/ROC_temporal_stability_T1_vs_T2_v2.pdf", p_roc_tp, width = 7, height = 7)
+ggsave("figures/ROC_temporal_stability_T1_vs_T2_v2.pdf", p_roc_tp, width = 7, height = 7)
 
 
 # ============================================================
@@ -834,9 +834,9 @@ p_coef_tp <- ggplot(coef_tp,
 
 print(p_coef_tp)
 
-ggsave("coefficient_stability_T1_vs_T2.png",
+ggsave("figures/coefficient_stability_T1_vs_T2.png",
        p_coef_tp, width = 7, height = 5, dpi = 300)
-ggsave("coefficient_stability_T1_vs_T2.pdf",
+ggsave("figures/coefficient_stability_T1_vs_T2.pdf",
        p_coef_tp, width = 7, height = 5)
 
 
@@ -857,8 +857,8 @@ if (requireNamespace("patchwork", quietly = TRUE)) {
   
   print(p_temporal)
   
-  ggsave("temporal_stability_combined.png", p_temporal, width = 14, height = 7, dpi = 300)
-  ggsave("temporal_stability_combined.pdf", p_temporal, width = 14, height = 7)
+  ggsave("figures/temporal_stability_combined.png", p_temporal, width = 14, height = 7, dpi = 300)
+  ggsave("figures/temporal_stability_combined.pdf", p_temporal, width = 14, height = 7)
 }
 
 
@@ -897,7 +897,7 @@ cat(sprintf("  %-4s  n_PCS=%d  n_Ctrl=%d  AUC=%.3f [%.3f–%.3f]  Sens=%.1f%%  S
             100*perf_table$PPV[2], 100*perf_table$NPV[2]))
 
 #  T1    n_PCS=79  n_Ctrl=26  AUC=0.995 [0.984–1.000]  Sens=96.2%  Spec=100.0%  PPV=100.0%  NPV=89.7%
-# T2    n_PCS=52  n_Ctrl=26  AUC=0.959 [0.911–0.992]  Sens=90.4%  Spec=96.2%  PPV=97.9%  NPV=83.3%
+# T2    n_PCS=52  n_Ctrl=26  AUC=0.959 [0.910–0.992]  Sens=90.4%  Spec=96.2%  PPV=97.9%  NPV=83.3%
 # Interpretation: The 3-protein signature maintains comparable
 # discrimination at both timepoints, consistent with a stable
 # biological marker of disease presence rather than a transient

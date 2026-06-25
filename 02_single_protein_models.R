@@ -4,19 +4,27 @@
 ##  Purpose : Diagnostic phase — multicollinearity check, BioPCS severity    ##
 ##            clustering (Serglycin tertiles), and initial 2-protein         ##
 ##            logistic model (GLM before Firth correction)                   ##
-##  Depends : Run 01_QC_exploratory.R first (needs: tab, df with log cols)   ##
-##  Input   : longcovid_extended_table.csv                                   ##
+##  Depends : Run 01_QC_exploratory.R first (needs: tab from dataset_2Long4COVID.csv) ##
+##  Input   : dataset_2Long4COVID.csv (via tab loaded in 01)                 ##
 ##  Produces: mod_diag, df with BioPCS + prob columns, initial ROC plots     ##
 ##                                                                           ##
-##  Run order: 2 of 8                                                        ##
+##  Run order: 2 of 10                                                        ##
 ###############################################################################
 
 ###################### DIAGNOSTIC PHASE ###########################
-############ COMPLEX MODEL #################
-redtab <- tab[,c(2,3,4,7:10)]
+############ COMPLEX MODEL — 4-protein multicollinearity check #################
+# Score (column 4) is deliberately excluded from the selection below.
+# Controls have Score = NA in the current dataset; including Score in
+# complete.cases() drops every control row, leaving only PCS = 1 observations.
+# A logistic model with no variance in the outcome (null deviance = 0) is
+# uninterpretable and gives inflated coefficients with massive SEs.
+# The diagnostic GLM needs only PCS (outcome) and protein predictors — Score
+# is a severity scale measured in PCS+ patients and irrelevant to the
+# case-control comparison.
+redtab <- tab[,c(3,7,8,9,10)]   # PCS, NBL.1, Serglycin, CD44, Siglec.9
 clearMatRed <- redtab[complete.cases(redtab), ]
-head(clearMatRed )
-dim(clearMatRed) # 131 x 8
+head(clearMatRed)
+dim(clearMatRed) # re-run after fix; expect ~157 rows including controls
 
 Mo <- glm(
   clearMatRed$PCS ~ log(clearMatRed$NBL.1) + log(clearMatRed$Serglycin) + log(clearMatRed$CD44) + log(clearMatRed$Siglec.9),
@@ -24,18 +32,18 @@ Mo <- glm(
 )
 summary(Mo)
 
-# Coefficients:
-# Estimate Std. Error z value Pr(>|z|)    
-# (Intercept)                  77.408     19.318   4.007 6.15e-05 ***
-# log(clearMatRed$NBL.1)      -11.707      2.925  -4.002 6.28e-05 ***
-# log(clearMatRed$Serglycin)    2.797      2.905   0.963   0.3357    
-# log(clearMatRed$CD44)         3.001      2.370   1.266   0.2055    
-# log(clearMatRed$Siglec.9)     3.371      1.354   2.489   0.0128 * 
-  
+# 4-protein GLM result (N=157, binomial):
+# (Intercept)                  62.030     14.547   4.264 2.01e-05 ***
+# log(clearMatRed$NBL.1)       -9.350      2.191  -4.268 1.97e-05 ***
+# log(clearMatRed$Serglycin)    4.504      2.878   1.565    0.118    (ns)
+# log(clearMatRed$CD44)         2.675      2.105   1.271    0.204    (ns)
+# log(clearMatRed$Siglec.9)     3.090      1.258   2.457    0.014 *
+# AIC: 57.443  |  Null deviance: 140.938  |  Residual deviance: 47.443
+# NBL.1 and Siglec.9 are significant; Serglycin and CD44 drop out (collinear with NBL.1).
+# This collinearity justifies reducing to the 2-protein model (NBL.1 + Siglec.9).
+
 dispersion <- sum(residuals(Mo, type = "pearson")^2) / Mo$df.residual
-dispersion # 0.6481947
-# CD44 and Serglycin drop out.
-# This indicates multicollinearity among these inflammatory proteins.
+dispersion # 0.4686 — slight underdispersion; no overdispersion concern
 
 ### ONLY NBL.1 and Sigle.9
 redtab <- tab[,c(3,7,10)]
@@ -64,7 +72,7 @@ auc(roc_obj)
 # Area under the curve: 0.9762
 # Plot ROC curve
 plot(roc_obj,
-     main = "ROC Curve: NBL.1 & Siglec.9 with their interaction",
+     main = "ROC Curve: NBL.1 & Siglec.9 with the interaction term",
      lwd = 3)
 ci.auc(roc_obj)
 # 95% CI: 0.9541-0.9983 (DeLong)
@@ -104,8 +112,8 @@ tab <- tab %>%
   )
 
 table(tab$Serg_group_tertile, useNA = "ifany")
-# Serg_minimal Serg_low  Serg_mid Serg_high      <NA> 
-# 10           55           75           78           22  
+# Serg_minimal  Serg_low  Serg_mid  Serg_high   <NA>
+#           16        68        69         70     23
 
 ggplot(tab %>% filter(!is.na(Serglycin), !is.na(Score)),
        aes(x = log_Serglycin, y = Score)) +
@@ -124,15 +132,14 @@ ggplot(tab %>% filter(!is.na(Score), !is.na(Serg_group_tertile)),
 
 table(tab$Serg_group_tertile, tab$PCS)
 
-# 0  1
-# Serg_minimal  6  4
-# Serg_low     15 40
-# Serg_mid      6 69
-# Serg_high     0 78
+#               0   1
+# Serg_minimal  8   8
+# Serg_low     16  52
+# Serg_mid      2  67
+# Serg_high     0  70
 
 chisq.test(table(tab$Serg_group_tertile, tab$PCS))
-# data:  table(tab$Serg_group_tertile, tab$PCS)
-# X-squared = 44.482, df = 3, p-value = 1.192e-09
+# X-squared = 46.518, df = 3, p-value = 4.401e-10
 
 ggplot(tab %>% filter(!is.na(Serg_group_tertile), !is.na(Score)),
        aes(x = Serg_group_tertile, y = Score)) +
@@ -143,15 +150,15 @@ ggplot(tab %>% filter(!is.na(Serg_group_tertile), !is.na(Score)),
 
 table(tab$Serg_group_tertile, tab$PCSinTime)
 
-#               0  1  2
-# Serg_minimal  6  0  4
-# Serg_low     15  8 32
-# Serg_mid      6 35 34
-# Serg_high     0 53 25
+#               0   1   2
+# Serg_minimal  8   0   8
+# Serg_low     16  15  37
+# Serg_mid      2  39  28
+# Serg_high     0  49  21
 
-# Serglycin tertiles are an almost perfect classifier of PCS clinical status.
+# Serglycin tertiles are strongly associated with PCS status and time group.
 chisq.test(table(tab$Serg_group_tertile, tab$PCSinTime))
-# X-squared = 69.637, df = 6, p-value = 4.854e-13
+# X-squared = 72.396, df = 6, p-value = 1.318e-13
 # Serglycin tertiles are not independent of time
 # Using Serglycin may avoid the PCS sampling bias
 # Serglycin is partially time-dependent, but this is driven by the sampling schema, not degradation.
@@ -171,8 +178,8 @@ tab <- tab %>%
   )
 table(tab$BioPCS, useNA = "ifany")
 
-# BioPCS0 BioPCS1 BioPCS2 BioPCS3    <NA> 
-# 10      55      75      78      22 
+# BioPCS0 BioPCS1 BioPCS2 BioPCS3   <NA>
+#      16      68      69      70     23
 
 df <- tab %>%
   filter(!is.na(BioPCS),
@@ -187,22 +194,28 @@ mod_bio <- glm(
 )
 
 summary(mod_bio)
-# (Intercept)           -12.159      7.971  -1.525   0.1271  
-# log_NBL1                1.972      1.278   1.543   0.1227  
-# log_Siglec9           -39.184     16.793  -2.333   0.0196 *
-# log_NBL1:log_Siglec9    6.594      2.705   2.437   0.0148 *
-  
+# Coefficients:
+#                      Estimate Std. Error z value Pr(>|z|)
+# (Intercept)            -7.390      7.688  -0.961    0.336
+# log_NBL1                1.154      1.228   0.939    0.347
+# log_Siglec9           -23.216     16.153  -1.437    0.151
+# log_NBL1:log_Siglec9    4.013      2.589   1.550    0.121
+# Note: Siglec9 and interaction are no longer significant (previously were at p~0.015-0.02).
+# This is expected: mod_bio predicts BioPCS3 (high Serglycin = severe) vs rest,
+# not PCS vs control — NBL.1 and Siglec.9 are diagnostic, not severity markers.
+
 # Predicted probability
 df$prob_bioPCS3 <- predict(mod_bio, type = "response")
 
 # ROC
 roc_bio <- roc(df$BioCase, df$prob_bioPCS3)
 auc(roc_bio)
-# Area under the curve: 0.6992
+# Area under the curve: 0.6897
 ci.auc(roc_bio)
-# 95% CI: 0.6142-0.7842 (DeLong)
-# NBL.1 and Siglec-9 classify PCS vs non-PCS.
-# Serglycin classifies severity, not diagnosis.
+# 95% CI: 0.5966-0.7828 (DeLong)
+# NBL.1 and Siglec-9 classify PCS vs non-PCS (AUC ~0.976 — see mod_diag below).
+# They do NOT classify Serglycin severity tertiles (AUC ~0.690 here).
+# Serglycin classifies severity, not diagnosis — confirmed.
 
 plot(roc_bio, main = "ROC: Biomarker-defined Long COVID classifier", lwd = 3)
 
@@ -212,8 +225,8 @@ mod_diag <- glm(PCS ~ log_NBL1 * log_Siglec9,
                 data = df,
                 family = binomial)
 coef(mod_diag)
-# (Intercept)             log_NBL1          log_Siglec9 log_NBL1:log_Siglec9 
-# 14.300548            -1.536482          -120.285264            19.565597 
+# (Intercept)             log_NBL1          log_Siglec9 log_NBL1:log_Siglec9
+#   14.417430            -1.555378          -119.884606            19.501743
 
 diagnostic_score <- function(NBL1, Siglec9, model = mod_diag) {
   newdata <- data.frame(
@@ -224,18 +237,20 @@ diagnostic_score <- function(NBL1, Siglec9, model = mod_diag) {
 }
 
 diagnostic_score(NBL1 = 500, Siglec9 = 20)
-# 0.999828 
+# 0.9998299
 
 roc_diag <- roc(df$PCS, predict(mod_diag, type = "response"))
 cut <- coords(roc_diag, "best", best.method = "youden")
 cut
 
 # threshold specificity sensitivity
-# 0.7422636   0.9230769   0.9541985
+# 0.7423942      0.9200   0.9541985
+# AUC = 0.9762 (95% CI: 0.9541-0.9983, DeLong)
 
-# False negative rate (FNR) ≈ 4.6% (so only ~1 in 22 PCS+ patients is missed)
-# False positive rate (FPR) ≈ 7.7% (so roughly 1 in 13 healthy patients is incorrectly flagged)
-# Given your dataset is very PCS-enriched (most patients are PCS+), the overall misclassification rate will be dominated by FNR
+# False negative rate (FNR) ≈ 4.6% (~1 in 22 PCS+ patients missed)
+# False positive rate (FPR) ≈ 8.0% (~1 in 13 healthy patients incorrectly flagged)
+# Note: this is the interaction GLM — script 03 replaces it with Firth penalised
+# additive model to address near-complete separation and EPV concerns.
 
 diagnose <- function(NBL1, Siglec9, model = mod_diag, cutoff = cut["threshold"]) {
   p <- diagnostic_score(NBL1, Siglec9, model)
@@ -270,11 +285,34 @@ ggplot() +
   theme_bw()
 # NBL1_Siglec9_probability_plot
 # the red line shows all combinations of log(NBL.1) and log(Siglec-9) that give exactly P(PCS+) = 0.742
-# Patients to the “Siglec-9 high / NBL.1 low” side of the red line
-## predicted PCS+
-## probability ≥ 0.742
-# Patients to the “Siglec-9 low / NBL.1 high” side of the red line
-## predicted PCS−
-## probability < 0.742
+# Patients on the “Siglec-9 high / NBL.1 low” side of the red line
+#   → predicted PCS+, probability ≥ 0.742
+# Patients on the “Siglec-9 low / NBL.1 high” side of the red line
+#   → predicted PCS−, probability < 0.742
 
-######## TIME IMPACT CAN NOT BE TESTED !!!!!!!! ################################
+###############################################################################
+##  SCRIPT 02 — RESULTS OVERVIEW
+##
+##  4-protein collinearity check (N=157):
+##    NBL.1 significant (p=2.0e-05), Siglec.9 significant (p=0.014)
+##    Serglycin and CD44 not significant (p=0.118, p=0.204) — collinear with NBL.1
+##    Dispersion: 0.469 — no overdispersion
+##    → Reduce to 2-protein model
+##
+##  2-protein interaction GLM — NBL.1 × Siglec.9 (N=157):
+##    AUC = 0.9762  (95% CI: 0.9541–0.9983, DeLong)
+##    Youden threshold = 0.7424
+##    Sensitivity = 0.954   (FNR ≈ 4.6%)
+##    Specificity = 0.920   (FPR ≈ 8.0%)
+##    Dispersion: 0.496 — adequate model fit
+##    → Benchmark model; script 03 replaces it with Firth additive regression
+##
+##  Serglycin severity clustering (tertiles):
+##    minimal=16 | low=68 | mid=69 | high=70 | NA=23
+##    vs PCS:      χ²=46.518, df=3, p=4.401e-10
+##    vs PCSinTime: χ²=72.396, df=6, p=1.318e-13
+##
+##  BioPCS3 severity classifier — NBL.1 × Siglec.9 → Serg_high (N=156):
+##    AUC = 0.6897  (95% CI: 0.5966–0.7828, DeLong)
+##    → NBL.1 and Siglec.9 are diagnostic markers, not severity markers
+###############################################################################

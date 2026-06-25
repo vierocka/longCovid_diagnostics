@@ -1,0 +1,778 @@
+RESULTS — Long COVID plasma biomarker pipeline
+Generated from: dataset_2Long4COVID.csv (246 rows × 29 columns)
+===============================================================
+
+=====================================
+script_name: 01_QC_exploratory.R
+=====================================
+
+--- Dataset dimensions ---
+Raw:                  246 rows × 29 columns
+Complete cases (7 proteins):  157 rows × 7 columns  (used for PCA)
+
+--- Single-protein logistic models: PCS diagnosis (binary outcome) ---
+  FDR correction via Benjamini-Hochberg (p.adjust, method="fdr")
+
+Protein     N    raw p (GLM)   FDR p        Direction
+VSP29      160   3.08e-04      4.31e-04     positive (higher in PCS+)
+CCL7       160   2.03e-03      2.37e-03     positive
+NBL.1      160   4.36e-08      1.88e-07     negative (lower in PCS+) ***
+Serglycin  224   4.06e-08      1.88e-07     positive ***
+CD44       236   1.64e-06      3.83e-06     positive
+Siglec.9   236   1.94e-05      3.40e-05     positive
+LILRB2     236   1.12e-01      1.12e-01     ns
+
+  *** NBL.1 and Serglycin share the lowest FDR p-value among the 7 proteins.
+
+--- NBL.1 single-protein ROC (diagnosis) ---
+AUC:    0.9453
+95% CI: 0.9099–0.9806  (DeLong)
+
+--- Single-protein linear models: Score (severity, PCS+ only) ---
+  Controls have Score = NA and are excluded automatically by drop_na().
+
+Protein     N    R²      Slope     p (slope)   Interpretation
+VSP29      106   0.062    4.912    0.010        weak severity predictor
+CCL7       106   0.060   10.119    0.012        weak severity predictor
+NBL.1      106   0.002    2.799    0.652        NOT a severity marker
+Serglycin  154   0.466   74.731   <2e-16        BEST severity marker ***
+CD44       156   0.215   22.285    1.11e-09     mild severity predictor
+Siglec.9   156   0.307   21.148    6.28e-14     mild severity predictor
+
+  *** NBL.1 is a DIAGNOSTIC marker only (distinguishes PCS+ from controls;
+      R²=0.002, p=0.652 within PCS+ patients — no severity information).
+      The earlier result (R²=0.16, negative slope) was an artefact of
+      mixing controls (Score=NA/0, high NBL.1) with PCS+ patients, creating
+      a spurious cross-group negative correlation.
+
+=====================================
+script_name: 02_single_protein_models.R
+=====================================
+
+--- 4-protein collinearity check (NBL.1, Serglycin, CD44, Siglec.9) ---
+GLM (binomial) on complete cases (N=157), all proteins log-transformed.
+
+Coefficients:
+  (Intercept)              :   62.030   p = 2.01e-05 ***
+  log(NBL.1)               :   -9.350   p = 1.97e-05 ***
+  log(Serglycin)           :    4.504   p = 0.118       (ns — collinear with NBL.1)
+  log(CD44)                :    2.675   p = 0.204       (ns — collinear with NBL.1)
+  log(Siglec.9)            :    3.090   p = 0.014 *
+AIC: 57.44  |  Null deviance: 140.94  |  Residual deviance: 47.44
+Dispersion (Pearson): 0.469 — no overdispersion.
+Conclusion: reduce to 2-protein model (NBL.1 + Siglec.9) for diagnostics.
+
+=====================================
+script_name: 03_multivariate_Firth.R
+=====================================
+
+--- Firth additive logistic regression: PCS ~ log_NBL1 + log_Sig9 (N=157) ---
+logistf (penalised ML):
+  (Intercept):  69.398   p < 2.2e-16
+  log_NBL1:    -10.225   p = 6.66e-16
+  log_Sig9:     +3.850   p = 4.45e-05
+LR test = 82.789, df = 2, p = 0
+Apparent AUC (pROC):   0.968   (95% CI: 0.9404–0.9956, DeLong)
+Youden threshold:      0.7206   Sensitivity: 0.9466   Specificity: 0.9231
+
+Custom bootstrap optimism correction (B=500, logistf):
+  Apparent AUC:          0.9680
+  Optimism (mean):      -0.0005   (negative = no overfitting)
+  Corrected AUC:         0.9685
+  Optimism 95% CI:      [-0.033, 0.023]
+  Failed resamples:      27 / 500
+
+rms lrm (penalty = 0.1 via pentrace):
+  Intercept:  72.288   log_NBL1: -10.644   log_Sig9: +4.094
+  C (AUC):    0.968    Brier: 0.053    Dxy: 0.937
+  validate() B=500:
+    Dxy corrected: 0.9351  →  AUC corrected = 0.9676
+    Slope corrected: 0.9796  (near-ideal; penalty removes overconfidence)
+    Brier corrected: 0.0572
+  calibrate() B=500: MAE=0.023, MSE=0.00254, 0.9Q=0.075
+
+rms lrm (interaction model, no penalty):
+  Dxy corrected: 0.9498  →  AUC corrected = 0.9749
+  Slope corrected: 0.9298
+
+--- Serglycin direction: T1 > T2 within PCS+ ---
+T1 (N=103): mean=1.398, median=1.392
+T2 (N=94):  mean=1.283, median=1.302
+Paired Wilcoxon (46 paired patients): V=885.5, p=8.38e-05
+Paired t-test: t=3.82, df=45, p=0.0004, mean diff=0.111 (95% CI: 0.053–0.170)
+Direction: T1 > T2 — Serglycin declines over time (partial inflammatory resolution)
+P(T2 > T1) = 0.273  (probability of superiority, AUC-style effect size)
+
+Time–severity collinearity (PCS+ only):
+  Spearman ρ(time, severity): -0.300, p=0.0002  (moderate negative: later = less severe)
+  Wilcoxon severity T1 vs T2: p=0.0002
+  Linear R²(time ~ severity): 0.108  — partial overlap, not collinear
+  VIF(time, severity in joint model): 1.121  — no collinearity concern
+
+--- Sample-selection comparison (3 options) ---
+                  Option   N   N_PCS+  AUC_apparent  AUC_corrected
+Original (T1+T2)         157    131       0.9680         0.9685
+A: T1+controls           105     79       0.9771         0.9806   ← primary model
+B: T1+T2 mixed-effects   157    131       1.0000           NA     ← separation pushed into RE
+C: one-per-patient       143    117       0.9688         0.9689
+
+--- Model uncertainty zone (P between 0.35 and 0.65) ---
+Confident healthy:     19 patients
+Confident PCS+:       131 patients
+Uncertain zone:         7 patients
+Missed PCS+ (in confident healthy zone):  4 patients
+  — 3/4 are T2 (late stage, recovery trajectory); Score=0 or NA
+  — Serglycin near-normal (0.207, -0.008, 0.261 vs PCS+ median 0.305)
+False positives (controls in confident PCS+ zone):  5 patients
+  — All controls (PCSinTime=0); Serglycin below PCS+ median; Score=NA
+Kruskal-Wallis log(Serglycin) across zones: χ²=33.25, df=2, p=6.04e-08
+Wilcoxon uncertain vs confident PCS+: p=0.0077 (uncertain has lower Serglycin)
+Wilcoxon uncertain vs confident healthy: p=0.729 (ns — uncertain resembles healthy)
+→ Serglycin provides additional information in the uncertain zone
+
+--- 2-protein diagnostic GLM: NBL.1 × Siglec.9 interaction ---
+N = 157 (complete cases for both proteins + PCS)
+
+Coefficients (glm, binomial):
+  (Intercept)           :   14.417
+  log_NBL1              :   -1.555
+  log_Siglec9           : -119.885
+  log_NBL1:log_Siglec9  :   19.502
+
+AUC:    0.9762
+95% CI: 0.9541–0.9983  (DeLong)
+Youden threshold:  0.7424
+  Sensitivity:     0.9542  (FNR ≈ 4.6%)
+  Specificity:     0.9200  (FPR ≈ 8.0%)
+
+Note: this interaction GLM serves as a benchmark. Script 03 replaces it
+with Firth penalised additive regression to address near-complete separation.
+
+--- Serglycin tertile severity clustering ---
+Tertile breaks on log(Serglycin), computed in PCS+ patients with non-NA Score.
+
+  Serg_minimal (bottom 5%):   16 patients
+  Serg_low     (5%–33%):      68 patients
+  Serg_mid     (33%–67%):     69 patients
+  Serg_high    (67%–100%):    70 patients
+  NA (no Serglycin):          23 patients
+
+  Serglycin tertile vs PCS status:
+    Chi-squared = 46.518, df = 3, p = 4.401e-10
+    Distribution: minimal {8/8}, low {16/52}, mid {2/67}, high {0/70}
+    (format: controls/PCS+ per tertile)
+
+  Serglycin tertile vs PCSinTime:
+    Chi-squared = 72.396, df = 6, p = 1.318e-13
+    Tertiles are strongly time-dependent (driven by sampling schema).
+
+--- BioPCS3 severity classifier: NBL.1 × Siglec.9 → high-Serglycin ---
+  (BioCase = 1 if Serg_high; tests whether the diagnostic proteins also
+   capture the most severe subgroup)
+
+AUC:    0.6897
+95% CI: 0.5966–0.7828  (DeLong)
+Interpretation: NBL.1 and Siglec.9 classify PCS vs control (AUC 0.976)
+but do NOT classify severity within PCS+ (AUC 0.690).
+Serglycin is the severity marker; NBL.1+Siglec.9 are diagnostic markers.
+
+=====================================
+script_name: 03b_model_robustness.R
+=====================================
+
+--- Primary model (Option A): T1 + controls ---
+N = 105  |  PCS+ = 79  |  controls = 26
+Firth penalised logistic regression: PCS ~ log(NBL-1) + log(Siglec-9)
+  (Intercept):   80.889
+  log_NBL1:     -11.966
+  log_Sig9:      +5.361
+Apparent AUC: 0.9771
+
+--- FLIC intercept correction ---
+  FLIC intercept: 80.921  (vs Firth 80.889)
+  FLIC AUC:       0.9771  (unchanged; AUC is rank-based, intercept shift does not affect it)
+  Mean P(PCS+):   Firth = 0.751  |  FLIC = 0.752  |  Observed = 0.752
+  → FLIC calibration matches observed event rate; Firth bias was small (~1%)
+
+--- Control representativeness ---
+  PCS+ inside control convex hull:  9 / 79
+  BEYOND Score=0 (recovered) patients: 12  (cf=2 applied to Siglec-9)
+  → Controls cover the healthy region; only 9 PCS+ overlap, none are clear
+    controls; BEYOND Score=0 patients cluster near the derivation controls.
+
+--- Replicate consistency ---
+  Complete replicate pair: 6841755 only
+    (6820265 second replicate dropped — missing NBL-1 or Siglec-9)
+  Euclidean distance in log-log space: 0.278  (dNBL1=-0.159, dSig9=0.228)
+  Within-group SD (log scale):
+    Controls: sd_NBL1=0.206  sd_Sig9=0.255
+    PCS+:     sd_NBL1=0.216  sd_Sig9=0.345
+  → Replicate distance (0.278) is well within the within-group SD (~0.2–0.3);
+    measurement reproducibility is adequate.
+
+--- Decision boundary bootstrap (B = 500) ---
+  Bootstrap failures: 0 / 500
+  → Boundary envelope is narrow; no convergence issues.
+
+--- Protein noise injection (multiplicative, 500 iter/level) ---
+  CV (%)   Median AUC
+     0       0.977
+     1       0.977
+     2       0.977
+     5       0.977
+    10       0.976
+  → AUC stable across all noise levels; max drop 0.001 at 10% CV.
+
+--- Control sample size sensitivity (300 subsamples/k) ---
+  k    Median AUC
+   5     0.976
+  10     0.977
+  15     0.977
+  20     0.977
+  25     0.977
+  26     0.977
+  → Model performance is robust to control sample size; even 5 controls
+    yield AUC identical to the full 26.
+
+--- Leave-one-out influence analysis ---
+  Max |ΔAUC| = 0.0097  (obs 7024423 — a control)
+  Influential observations (Cook > 4/n or leverage > 2p/n): 16 flagged
+  → No single patient drives model performance; max influence < 1% AUC.
+
+--- Residual diagnostics (IRLS-based) ---
+  mean_rP = 0.012  sd_rP = 0.685
+  mean_rD = 0.054  sd_rD = 0.583
+  max_h (leverage) = 0.223
+  max_cook = 0.203
+  → No gross outliers; Pearson residuals centred near 0.
+
+--- Permutation surrogate test (300 label shuffles) ---
+  Observed AUC:     0.9771
+  Null AUC median:  0.5801
+  Null 95th pct:    0.6632
+  Permutation p:    < 0.0033  (0 of 300 permutations reached observed AUC)
+  → Signal is not a sampling artefact; p < 0.004.
+
+--- BEYOND cohort: Siglec-9 correction factor sweep ---
+  Z-scored model (from Option A): Intercept=2.956, log_NBL1_z=-3.386, log_Sig9_z=1.941
+  AUC is CONSTANT at 0.8982 for all cf from 1.5 to 2.5.
+  Mathematical reason: log(Siglec9 × cf) = log(Siglec9) + log(cf).
+  Adding log(cf)/sd_Sig9 to every log_Sig9_z value is a constant shift in
+  the linear predictor — rank order is unchanged — AUC is rank-based.
+  Calibration changes with cf, but AUC does not.
+  → Uncertainty in the correction factor does not affect discriminative ability.
+
+--- BEYOND cohort: subsampling stability (500 × 80%) ---
+  Median AUC: 0.896
+  95% CI:     [0.857, 0.955]
+  → BEYOND AUC is stable (CI width ~0.10); estimate is not driven by a
+    small subset of the cohort.
+
+=====================================
+script_name: 04_validation.R
+=====================================
+
+--- 2-protein model: external validation (BEYOND cohort) ---
+BEYOND cohort: N=159 complete cases  |  PCS+=147  |  controls=12
+Derivation z-score parameters (from df N=157):
+  log_NBL1: mean=6.2884  sd=0.2717
+  log_Sig9:  mean=-0.4289  sd=0.3493
+Siglec-9 x2 correction applied to BEYOND before z-scoring.
+
+BEYOND log(NBL-1) mean: 6.5231   log(Siglec-9 x2) mean: -1.1609
+  (cohorts differ in NBL-1 distribution; Siglec-9 after correction still lower
+   than derivation mean -0.43 — consistent with partial extrapolation and the
+   AUC drop from 0.977 on derivation to 0.901 on BEYOND)
+
+AUC (2-protein, BEYOND): 0.9011
+95% CI: 0.8134 - 0.9887  (DeLong)
+Derivation-locked Youden threshold: 0.7206
+  Sensitivity at locked threshold: 0.2925
+  Specificity at locked threshold: 1.0000
+
+NOTE: Sensitivity is low because BEYOND predicted probabilities are systematically
+  lower than derivation predictions due to residual inter-cohort differences in
+  absolute ELISA values that persist after z-scoring (BEYOND log(NBL-1)=6.5231 vs
+  derivation 6.2884; log(Siglec-9×2)=-1.1609 vs -0.4289). The AUC (rank-based)
+  transfers well; the absolute threshold calibration does not. Sensitivity at the
+  locked threshold is ~29%; a recalibration step is required for clinical deployment.
+
+Confusion matrix (locked derivation threshold 0.7206):
+  Predicted 0: 12 true controls, 104 missed PCS+
+  Predicted 1:  0 false positives, 43 true PCS+
+
+NBL-1 in missed PCS+ (mean):       744.8  (vs 549.8 in correct PCS+ -- high NBL-1 → looks healthy)
+Siglec-9 x2 in missed PCS+ (mean): 0.2902  (vs 0.8574 in correct PCS+ -- low Siglec-9)
+
+--- Threshold recalibration — 2-protein model ---
+WHY NEEDED: Derivation threshold (0.7206) was fit on 2Long4COVID in-sample
+  probabilities. BEYOND Siglec-9 z-scores are 2.10 SD below expected mean even
+  after x2 correction and z-scoring (mean -1.1609 vs derivation -0.4289), shifting
+  all BEYOND log-odds downward by ~2.8 units. Result: 104/147 PCS+ fall below
+  threshold (sensitivity = 29%). Z-scoring preserves rank order (AUC = 0.901)
+  but cannot correct a distributional shift of this magnitude.
+
+WHAT RECALIBRATION MEANS: applying the BEYOND Youden-optimal threshold mirrors
+  standard IVD laboratory practice — the manufacturer supplies coefficients;
+  each lab sets its own operating cut-off using local reference samples.
+  This is NOT data leakage for AUC (which needs no threshold). For
+  sensitivity/specificity, "recalibrated" answers: how does the test perform
+  after local calibration? "Locked" answers: how well does calibration transfer?
+
+  %-40s                                AUC     Sens    Spec    Missed
+  Derivation-locked  (thr = 0.7206)   0.9011  0.2925  1.0000    104
+  Recalibrated to BEYOND (thr=0.0250) 0.9011  0.7619  0.9167     35
+
+--- Serglycin: severity and diagnostic performance in both cohorts ---
+Derivation PCS+ with Score: 105
+Validation PCS+ with Score: 147
+
+Spearman correlation log(Serglycin) ~ Score:
+  Derivation: rho=0.6029  p=1.01e-11
+  Validation: rho=0.4005  p=4.98e-07
+
+PCS+ vs healthy Wilcoxon (Serglycin):
+  Derivation: p=2.45e-10
+  Validation: p=8.9e-07
+
+Serglycin AUC for PCS diagnosis:
+  Derivation: 0.8937  (95% CI: 0.8421-0.9454)
+  Validation: 0.9274  (95% CI: 0.8827-0.9722)  <- standalone diagnostic
+
+Serglycin in missed PCS+ (mean log): 0.1023  vs  correct PCS+ 0.1177
+  Wilcoxon missed vs correct: p=0.4625 -- not significant; Serglycin does not
+  distinguish missed from correctly classified at the locked threshold (with 104/147
+  PCS+ patients missed, the "missed" group spans the full range of disease states)
+
+Serglycin tertile medians (Score):
+  Derivation: Low=12.0  Mid=22.5  High=30.5   KW p=1.87e-07
+  Validation: Low=24.0  Mid=33.5  High=42.75  KW p=1.36e-07
+  -> Serglycin tertiles track severity monotonically in both cohorts
+
+--- 3-protein Firth model: NBL-1 + Siglec-9 + Serglycin ---
+Derivation (N=157, EPV=8.7 -- borderline; Firth penalty applied):
+  (Intercept)=59.886  log_NBL1=-8.962  log_Sig9=+3.248  log_Serg=+4.946
+  LR test=86.776, df=3, p~0
+  Apparent AUC: 0.9739  (95% CI: 0.9512-0.9965)
+  Youden: threshold=0.7614  Sensitivity=0.9466  Specificity=0.9615
+  DeLong vs 2-protein (same N): 2-protein AUC=0.968  3-protein AUC=0.9739  p=0.3351
+    -> not significant; N=157 underpowered to detect the difference
+
+Bootstrap optimism correction (B=500, logistf):
+  Apparent AUC:      0.9739
+  Optimism (mean):   0.003  (small -- model is stable)
+  Corrected AUC:     0.9709
+  Optimism 95% CI:   [-0.0244, 0.022]
+  Bootstrap failures: 16 / 500
+
+Z-scored 3-protein coefficients:
+  Intercept=3.4195  log_NBL1_z=-2.4353  log_Sig9_z=1.1346  log_Serg_z=0.6523
+
+Validation (BEYOND, N=159, EPV=4 for 3-protein):
+  AUC: 0.9314  (95% CI: 0.8622-1.0)
+  Locked derivation threshold: 0.7614
+  Sensitivity at locked threshold: 0.2449
+  Specificity at locked threshold: 1.0
+  Missed PCS+: 111 of 147 at locked threshold
+  Recovered vs 2-protein (at locked threshold): 4 patients
+    Serglycin z-scores of 4 recovered: +4.076, +4.793, +2.097, +2.053
+    -> All four are extreme Serglycin outliers (z > +2); the 3-protein model
+       rescues high-Serglycin patients that the 2-protein model misses
+  AUC improvement (0.9011 → 0.9314) is the primary evidence that Serglycin
+    adds independent diagnostic information across cohorts; threshold-based
+    recovery analysis is secondary due to calibration gap
+
+--- Threshold recalibration — 3-protein model ---
+  Same calibration gap as 2-protein. Derivation threshold (0.7614) gives
+  sensitivity = 24%. After recalibration to BEYOND Youden optimum:
+
+  %-40s                                AUC     Sens    Spec    Missed
+  Derivation-locked  (thr = 0.7614)   0.9314  0.2449  1.0000    111
+  Recalibrated to BEYOND (thr=0.0094) 0.9314  0.8299  0.9167     25
+
+  Recovery at recalibrated thresholds:
+    2-protein missed: 35   3-protein missed: 25
+    Recovered by adding Serglycin: 10 patients
+
+--- 2-protein vs 3-protein summary ---
+                                  2-protein    3-protein
+Derivation AUC:                    0.968        0.9739
+Corrected AUC:                     0.9709       0.9709
+Validation AUC:                    0.9011       0.9314
+Validation Sens (locked thr):      0.2925       0.2449   <- calibration transfer
+Validation Sens (recalibrated):    0.7619       0.8299   <- post-lab-calibration
+Validation Spec (recalibrated):    0.9167       0.9167
+Missed PCS+ (locked thr):          104          111
+Missed PCS+ (recalibrated):        35           25
+Recovered by Serglycin (recal.):   10 of 35 missed by 2-protein model
+  Serglycin adds +3% AUC (rank-based) and recovers 10 additional patients
+  at recalibrated thresholds. Local threshold calibration is required before
+  deployment in a new laboratory (standard IVD practice).
+
+Average AUC (mean of derivation + validation):
+  2-protein: 0.9345
+  3-protein: 0.9526
+
+################################################################################
+script_name: 05_sensitivity.R
+################################################################################
+
+--- Sensitivity 1: Severity-based PCS redefinition (Score >= 26.25) ---
+Derivation model (NBL-1 + Siglec-9, N=105, severity-PCS: 63/42):
+  Apparent AUC: 0.7716
+  Bootstrap optimism correction (B=500): optimism=0.009, corrected=0.7627
+    Optimism 95% CI: [-0.0636, 0.0732]  Bootstrap failures: 0/500
+  NBL-1 p=0.318 (NS), Siglec-9 p=0.052 (marginal)
+  -> Both proteins lose signal under severity redefinition -> definition rejected
+
+Validation (BEYOND, N=159, PCS 49+/110-):
+  AUC: 0.7508  (95% CI: 0.6651-0.8365)
+  Youden: spec=0.7959, sens=0.6545
+  Confusion: 39 correctly predicted PCS-, 38 correctly PCS+
+    (vs 2-protein model: AUC 0.901 with WHO definition)
+
+--- Sensitivity 2: Two-stage clinical model ---
+Stage 1 -- Diagnosis (NBL-1 + Siglec-9, derivation):
+  AUC: 0.968  (same fit2_z_ref from 04_)
+
+Stage 2 -- Severity (Serglycin ~ Score, linear, derivation N=157):
+  lm(Score ~ log_Serg): R2 = 0.3929  slope=69.3  p~0
+  (Prior header said 0.505 -- that was BioPCS3 from a different calculation)
+
+  Spearman rho (log_Serg ~ Score):
+    Derivation: rho=0.603  p=1.01e-11
+    Validation: rho=0.401  p=4.98e-07
+
+  Validation Stage 2 R2: -3.9985  (mean shift between cohorts; mathematically valid)
+
+--- Sensitivity 3: Merged cohort (derivation + BEYOND, N=316) ---
+  3-protein Firth (grand-mean z-scored):
+    Apparent AUC: 0.8567  Optimism: 0.0056  Corrected: 0.8511
+  2-protein Firth:
+    Apparent AUC: 0.8421  Optimism: 0.0024  Corrected: 0.8397
+  DeLong 3- vs 2-protein: p=0.3463  (NS; lower AUC vs separate-cohort fits)
+
+  Stratum AUCs (merged model applied within cohort):
+    Derivation stratum: 0.9574
+    Validation stratum: 0.9473
+
+################################################################################
+script_name: 06_publication_figures.R
+################################################################################
+
+--- ROC curves (smoothed, kernel-density) ---
+3-protein model (NBL-1 + Siglec-9 + Serglycin):
+  Derivation AUC: 0.9739  (95% CI: 0.9512-0.9965)
+  Validation AUC: 0.9314  (95% CI: 0.8622-1.0)
+  Average AUC:    0.9526
+  Figures: figures/ROC_3protein_smoothed.tiff / .pdf
+
+2-protein model (NBL-1 + Siglec-9):
+  Derivation AUC: 0.968   (95% CI: 0.9404-0.9956)
+  Validation AUC: 0.9011  (95% CI: 0.8134-0.9887)
+  Average AUC:    0.9345
+  Figures: figures/ROC_2protein_smoothed.tiff / .pdf
+
+--- Serglycin recovery figure (validation cohort, N=159) ---
+Patient groups:
+  PCS- (healthy):                    12
+  Correctly classified by 2-protein: 112
+  Recovered by Serglycin:            10
+  Still missed (both models):        25
+
+Serglycin by group (Panel A):
+  Kruskal-Wallis across 4 groups: p=1.3e-07
+  Wilcoxon recovered vs still-missed: p=0.0076  (Serglycin higher in recovered)
+  Wilcoxon recovered vs correctly classified: p=0.4329  (NS; similar Serglycin level)
+
+Severity score by group (Panel C, PCS+ only):
+  Median: still-missed=22.5  recovered=36.5  correctly-classified=36
+  Kruskal-Wallis: p=1.5e-05
+  Wilcoxon still-missed vs recovered: p=0.0136
+  -> Still-missed patients have lower severity (Score~22); recovered are as severe as
+     correctly classified (Score~36-37); Serglycin tracks functional severity, not just PCS.
+
+  Figures: figures/Serglycin_recovery_figure_v3.tiff / .pdf
+
+================================================================================
+script_name: 07a_symptom_associations.R
+================================================================================
+
+--- Data note ---
+Controls (PCS=0) have Score=NA and symptom=NA in the 246-row dataset (vs Score=0/symptom=0
+in the old 202-row version). Score=0 and symptom=0 are restored for controls in the patched
+code so that complete.cases() retains them.
+
+IMPORTANT — COMPLETE SEPARATION: All 45 controls have symptom=0 for every symptom (by study
+design). This causes complete separation in logistic models for PCS~symptom: diagnosis_OR
+inflates to millions and Wald p→1. This is NOT a bug — it reflects the fact that controls
+are structurally symptom-free. Valid results are:
+  (a) time2_vs1_OR within PCS+ cases (unaffected by separation)
+  (b) glmer_sev_OR from mixed-effects model (severity continuous covariate)
+  (c) Firth-penalised models in 07b_ (handles near-complete separation)
+
+--- Section 1: Univariate associations (16 symptoms × 3 tests) ---
+Data: 246 rows (201 PCS+, 45 controls; sleep_problems NA for all T2 → 68 non-NA rows)
+
+Score-association (t-test, significant after FDR):
+  cough:                 p=1.98e-18 (adj 3.17e-17)
+  sore_throat:           p=1.92e-12 (adj 7.68e-12)
+  hair_loss:             p=1.05e-10 (adj 3.37e-10)
+  diarrhea:              p=9.04e-14 (adj 4.82e-13)
+  exhaustion:            p=1.45e-17 (adj 1.16e-16)
+  dyspnoe:               p=2.82e-09 (adj 7.53e-09)
+  loss_of_concentration: p=2.11e-04 (adj 2.81e-04)
+  word_finding_struggles:p=3.09e-05 (adj 4.95e-05)
+  sleep_problems:        p=5.29e-06 (adj 9.41e-06)
+  limb_aches:            p=7.36e-09 (adj 1.68e-08)
+  headaches:             p=1.32e-07 (adj 2.65e-07)
+  anosmia:               p=4.51e-05 (adj 6.55e-05)
+  ageusia:               p=4.82e-04 (adj 5.94e-04)
+
+Time association (Spearman, significant after FDR):
+  loss_of_concentration: rho=-0.603, p=8.04e-17 (adj 1.21e-15)  -- strongest
+  word_finding_struggles:rho=+0.487, p=9.81e-11 (adj 7.35e-10)
+  dyspnoe:               rho=-0.354, p=5.43e-06 (adj 2.72e-05)
+  exhaustion:            rho=-0.261, p=9.45e-04 (adj 3.55e-03)
+  cough:                 rho=-0.226, p=4.51e-03 (adj 1.35e-02)
+  rhinits:               rho=-0.163, p=4.14e-02 (adj 8.88e-02; marginal)
+
+--- Section 2: Logistic regression (symptom ~ diagnosis + severity / time + severity) ---
+NOTE on diagnosis_OR: complete separation (dx0_symptom1=0 for all 45 controls) → OR in
+millions, Wald p~1 for all symptoms. This is expected from study design, not a code error.
+
+Cases-only results (time2_vs1_OR, within PCS+ only — valid):
+  headaches:             time2_vs1_OR=4.74   (p=2.70e-04, adj 1.35e-03)
+  word_finding_struggles:time2_vs1_OR=115.9  (p=7.95e-10, adj 1.19e-08)
+  loss_of_concentration: time2_vs1_OR=0.030  (p=5.92e-08, adj 4.44e-07)
+  dyspnoe:               time2_vs1_OR=0.331  (p=6.61e-03, adj 2.48e-02)
+  sleep_problems: NA (only T1 data available)
+
+--- Section 3: GLMER (mixed-effects, patient random intercept) ---
+glmer_diag_OR: astronomically large for all symptoms (complete separation; see note above)
+glmer_diag_p:  ~0.99 for most; p=0 for rhinits/headaches/hair_loss (numerical underflow)
+               sore_throat and ageusia: NA (singular fit / convergence failure)
+
+glmer_sev_OR (valid — continuous severity covariate, within mixed model):
+  cough:     sev_OR=1.225  p=1.24e-09  (adj < 0.01)
+  headaches: sev_OR=1.086  p=1.07e-90  (adj < 0.01)
+  hair_loss: p_adj < 0.01
+  rhinits:   p_adj < 0.01
+
+--- Section 4: Subsampling validation (500 iterations) ---
+NOTE: Complete separation in every subsample → all prop_sig_05=0, median_p~0.99,
+median_OR in millions for all symptoms. Examples:
+  fever:                  median_p=0.9959, prop_sig=0, median_OR=701357
+  exhaustion:             median_p=0.9948, prop_sig=0, median_OR=27581057
+  dyspnoe:                median_p=0.9911, prop_sig=0, median_OR=59377106
+  word_finding_struggles: median_p=0.9914, prop_sig=0, median_OR=25353447
+Valid robustness results are in 07b_ (Firth penalised regressions handle separation).
+
+================================================================================
+script_name: 07b_symptom_noise_robustness.R
+================================================================================
+
+--- Section 1 (mat from 07a): False-positive robustness (0–20% FP rate in controls) ---
+Collinearity (Section 5):
+  Spearman rho (exhaustion ↔ sleep_problems, full dataset incl. controls): 0.5967624  p=3.05e-12
+  Note: controls (all 0,0) are now restored and included → rho HIGHER than 202-row PCS+-only value.
+  Within PCS+ only (from 08a_): rho=0.290 — the biologically meaningful symptom co-occurrence.
+  VIF (full dataset, top8 by AUC, logistic PCS ~ symptoms, complete cases = controls + T1 PCS+):
+    exhaustion=3.599, sleep_problems=11.253, dyspnoe=7.009, limb_aches=3.984,
+    headaches=3.256, word_finding_struggles=2.204, cough=1.000, loss_of_concentration=10.741
+  High VIF for sleep_problems/loss_of_concentration reflects the all-zero control structure, not
+  true symptom redundancy. Within PCS+ (08a_): all VIF < 2.2.
+
+--- Section 2: Noise robustness (5% and 10% label flipping, 500 Firth regressions) ---
+Full results in results/symptom_drivers_noise05.tsv and results/symptom_drivers_noise10.tsv
+
+res_05 key results (sorted by sig_fraction):
+  exhaustion:             sig_fraction=1.000  OR_median=55.912
+  dyspnoe:                sig_fraction=1.000  OR_median=23.941
+  sleep_problems:         sig_fraction=1.000  OR_median=16.420
+  limb_aches:             sig_fraction=1.000  OR_median=10.797
+  headaches:              sig_fraction=1.000  OR_median=10.230
+  word_finding_struggles: sig_fraction=1.000  OR_median=8.414   (was 0.020 in 202-row dataset)
+  cough:                  sig_fraction=1.000  OR_median=7.548
+  loss_of_concentration:  sig_fraction=0.992  OR_median=6.252
+  hair_loss:              sig_fraction=0.986  OR_median=5.997
+  sensibility_loss:       sig_fraction=0.896  OR_median=5.271
+  (9 symptoms ≥98%; rhinits/fever < 0.25)
+
+res_10 key results:
+  exhaustion:             sig_fraction=1.000  OR_median=24.275
+  dyspnoe:                sig_fraction=1.000  OR_median=10.958
+  word_finding_struggles: sig_fraction=0.960  OR_median=4.329   (was 0.060 in 202-row)
+  loss_of_concentration:  sig_fraction=0.910  OR_median=3.699
+
+--- Section 3: Rank stability (false-positive AUC comparison) ---
+RobustnessTable (fraction of FP scenarios with OR > 1 and p < 0.05):
+  fever=0.070 / cough=0.012 / sore_throat=0.000 / rhinits=0.084 / limb_aches=0.000
+  headaches=1.000 / diarrhea=0.182 / anosmia=0.012 / ageusia=0.096 / hair_loss=0.002
+  exhaustion=0.002 / dyspnoe=0.780 / sensibility_loss=0.040 / loss_of_concentration=1.000
+  word_finding_struggles=1.000 / sleep_problems=NaN (NA for T2; only T1 rows tested)
+
+sig_table (n_sig across FP rates 0–20%):
+  fp_rate=0.00: 14 significant (exhaustion, dyspnoe, sleep_problems, limb_aches, headaches,
+    cough, word_finding_struggles, loss_of_concentration, sensibility_loss, sore_throat,
+    anosmia, ageusia, diarrhea, hair_loss)
+  fp_rate=0.02: 12 significant
+  fp_rate=0.05: 10 significant
+  fp_rate=0.10:  8 significant
+  fp_rate=0.20:  6 significant (core symptoms persist even at high FP injection)
+rankstab (Spearman rho on raw metric values vs baseline fp_rate=0):
+  auc: rho=1.000 at all fp_rates
+  firth_or: rho=1.000 at all fp_rates
+  mcc: rho=1.000 at fp_rate=0.02/0.05; rho=0.997 at fp_rate=0.10 and 0.20
+  Rank ordering is essentially invariant to false-positive injection up to 20%.
+
+================================================================================
+script_name: 08a_protein_symptom_screen.R
+================================================================================
+
+--- Symptom correlations (within PCS+ only, n=201) ---
+Key values (computed on df_pcs = PCS+ rows only, pairwise complete obs):
+  exhaustion–sleep_problems: rho=0.290
+  sleep_problems–dyspnoe:    rho=0.127
+  loss_of_concentration–headaches:      rho=-0.424
+  loss_of_concentration–sleep_problems: rho=-0.004
+
+--- VIF (top 8 symptoms, within PCS+ only; model: severity ~ time + symptoms) ---
+  exhaustion=1.348 / sleep_problems=1.485 / dyspnoe=1.117 / limb_aches=1.162 /
+  loss_of_concentration=1.878 / headaches=2.168 / cough=1.115 / hair_loss=1.308
+  All < 2.2; minimal collinearity within PCS+ patients.
+  (Within the full dataset incl. controls, VIF is higher — see 07b_ notes above.)
+
+--- Symptom cluster prevalences (within PCS+, n=201) ---
+  fatigue_sleep_cog_any: prev=0.6617 (n1=133, n0=68)
+  respiratory_any: prev=0.5174 (n1=104, n0=97)
+  pain_somatic_any: prev=0.3035 (n1=61, n0=140)
+  other_any (hair loss): prev=0.1940 (n1=39, n0=162)
+
+--- Main results ---
+All 56 symptom × protein logistic regressions (PCS+ only): all q > 0.5 after BH/FDR.
+All 28 symptom-cluster × protein Firth regressions: all q > 0.926 after BH/FDR.
+Conclusion: no protein is a specific proxy for any symptom or symptom cluster.
+FDR heatmap: figures/FDR_heatmap_symptoms_proteins.{png,pdf}
+
+NOTE: 08a_ rerun completed with 246-row dataset (2026-06-25). FDR heatmap figures saved.
+To regenerate results/symptoms_proteins_statistics.csv, uncomment the write.csv line in 08a_.
+
+================================================================================
+script_name: 08b_protein_independence.R
+================================================================================
+
+--- Kruskal-Wallis: protein levels across symptom-burden tertiles ---
+  NBL-1:     q=0.629  (NS)
+  Siglec-9:  q<0.001  ***
+  Serglycin: q<0.001  ***
+  Note: KW significant for Siglec-9 and Serglycin but after FDR all fail to be
+  biologically interpretable; driven by tertile structure not independent symptom burden.
+
+--- Kruskal-Wallis: protein levels across dominant symptom cluster ---
+  NBL-1:     q=0.809  (NS)
+  Siglec-9:  q=0.016  *
+  Serglycin: q=0.294  (NS)
+
+--- Conditional AUC: effect of adding symptom count to 3-protein model ---
+  NBL-1 + Siglec-9 baseline:   AUC=0.9671
+  + symptom_count:              AUC=0.9792  (Δ=0.012)
+  + Serglycin:                  AUC=0.9759
+  + symptom_count + Serglycin:  AUC=0.9800
+  Conclusion: symptom count adds only ΔAUC=0.012; proteins are not symptom surrogates.
+
+--- Temporal stability (3-protein Firth model, T1 vs T2) ---
+  T1: n=105 (PCS+=79, ctrl=26)  AUC=0.995 [0.984–1.000]  Sens=96.2%  Spec=100.0%
+      PPV=100.0%  NPV=89.7%
+  T2: n=78  (PCS+=52, ctrl=26)  AUC=0.959 [0.910–0.992]  Sens=90.4%  Spec=96.2%
+      PPV=97.9%  NPV=83.3%
+  CIs overlap; no significant temporal degradation.
+
+--- Coefficient stability across timepoints ---
+  Protein       T1 coef    T2 coef
+  NBL-1         -2.398     -2.121
+  Siglec-9      +0.562     +1.608
+  Serglycin     +2.779     +0.324
+
+================================================================================
+script_name: 09_cohort_comparison.R
+================================================================================
+
+--- Paired T1→T2 Wilcoxon (43 paired PCS+ patients) ---
+  Serglycin: V=885.5, p=8.38e-05  ***  (T1>T2; partial inflammatory resolution)
+  CD44:               p=2.50e-12  ***
+  Siglec-9:           p=2.03e-03  **
+  LILRB2:             p=6.66e-03  **
+  VSP29, CCL7, NBL-1: NS
+
+--- Z-scaling reference parameters (derivation T1 PCS+) ---
+  NBL.1:     mu=516.75  sd=105.16
+  Serglycin: mu=1.398   sd=0.109
+  Siglec.9:  mu=0.768   sd=0.290
+
+--- Cross-cohort comparison (z-scaled) ---
+All 7 proteins significantly different between 2Long4COVID and BEYOND after z-scaling.
+CD44 and LILRB2 absent from BEYOND cohort.
+Notable offsets:
+  Serglycin: median_BEYOND=-3.002  (massive offset vs T1 reference)
+  CCL7:      median_BEYOND=+2.226  (vs T1 median=-0.237)
+Residual inter-batch offset persists after z-scaling → consistent with different
+quantification algorithms / reagent lots between cohorts.
+
+================================================================================
+script_name: 10_sex_age_protein.R
+================================================================================
+
+--- T1 PCS+ descriptives ---
+N=104  |  Sex: F=64, M=27, NA=13  |  Age range 21–75, median 48 (IQR 38.5–57)
+Controls (PCSinTime=0) are excluded from all analyses — no Age or Sex data.
+
+--- Age associations (Spearman, T1 PCS+, BH-corrected) ---
+protein    n    rho      p_raw   p_adj
+VSP29     74  -0.059   0.620    0.787
+CCL7      74   0.055   0.641    0.787
+NBL-1     74  -0.048   0.686    0.787   (focus)
+Serglycin 90   0.029   0.787    0.787   (focus)
+CD44      91   0.106   0.319    0.787
+Siglec-9  91  -0.041   0.701    0.787   (focus)
+LILRB2    91  -0.098   0.355    0.787
+All p_adj=0.787 (all equal — the maximum raw p drives the BH adjustment).
+Conclusion: No protein co-varies with Age.
+
+--- Sex associations (Mann-Whitney U, T1 PCS+, BH-corrected) ---
+protein    nF  nM   W      p_raw   p_adj
+VSP29      50  24  441.5   0.068   0.476
+CCL7       50  24  523.0   0.376   0.520
+NBL-1      50  24  505.5   0.278   0.520
+Serglycin  63  27  718.5   0.247   0.520
+CD44       64  27  783.5   0.487   0.520
+Siglec-9   64  27  948.5   0.465   0.520
+LILRB2     64  27  789.5   0.520   0.520
+Conclusion: No protein differs significantly by Sex.
+
+--- Sex × Age interaction model (lm: log_protein ~ Age * sex_M) ---
+protein    n    p_Age   p_sexM   p_inter   R²
+VSP29     74   0.805    0.083    0.180     0.077
+CCL7      74   0.592    0.089    0.161     0.061
+NBL-1     74   0.495    0.881    0.691     0.020
+Serglycin 90   0.368    0.541    0.655     0.022
+CD44      91   0.198    0.317    0.349     0.024
+Siglec-9  91   0.917    0.809    0.777     0.001
+LILRB2    91   0.060    0.155    0.100     0.051
+LILRB2 p_Age=0.060 is marginal but NS. All focus proteins: all p > 0.37. All R² < 0.08.
+Conclusion: No significant Age × Sex interaction for any protein.
+
+--- Stratified within PCS+ T1 (controls excluded — no Age data) ---
+NBL-1:     rho=-0.048, p=0.686 (n=74)
+Serglycin: rho=0.029,  p=0.787 (n=90)
+Siglec-9:  rho=-0.041, p=0.701 (n=91)
+Controls: 0 rows with Age (controls have no Age/Sex in dataset).
+
+--- Partial correlation: protein ~ Age | PCSinTime (all PCS+ T1+T2) ---
+Controls lack Age data; partialling PCS diagnosis is degenerate (PCS constant after
+complete.cases). Section 6 uses all PCS+ rows (T1+T2) and partials out PCSinTime.
+NBL-1:     partial rho=-0.034, p=0.746 (n=92)
+Serglycin: partial rho=0.026,  p=0.764 (n=133)
+Siglec-9:  partial rho=-0.056, p=0.525 (n=134)
+
+Conclusion: NBL-1, Siglec-9, and Serglycin are not confounded by patient Age or Sex.

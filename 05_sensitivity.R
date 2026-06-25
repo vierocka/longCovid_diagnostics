@@ -19,7 +19,7 @@
 ##  Produces: Sensitivity ROC plots, two-stage model figure,                 ##
 ##            merged cohort ROC (ROC_merged_cohort_Firth.{tiff,pdf})         ##
 ##                                                                           ##
-##  Run order: 5 of 8                                                        ##
+##  Run order: 5 of 10                                                        ##
 ###############################################################################
 
 
@@ -157,15 +157,15 @@ boot_sev <- bootstrap_auc_firth(
   B    = 500
 )
 cat("\nBootstrap validation (Firth, severity-based):\n")
-cat("  Apparent AUC:           ", round(boot_sev$auc_apparent, 4), "\n") #  0.7716 
-cat("  Optimism (mean):        ", round(boot_sev$optimism_mean, 4), "\n") # NaN
-cat("  Optimism-corrected AUC: ", round(boot_sev$auc_optimism_corrected, 4), "\n") # NaN
+cat("  Apparent AUC:           ", round(boot_sev$auc_apparent, 4), "\n") # 0.7716
+cat("  Optimism (mean):        ", round(boot_sev$optimism_mean, 4), "\n") # 0.009
+cat("  Optimism-corrected AUC: ", round(boot_sev$auc_optimism_corrected, 4), "\n") # 0.7627
 cat("  Optimism 95% CI: [",
     round(boot_sev$optimism_q025, 4), ",",
     round(boot_sev$optimism_q975, 4), "]\n")
-cat("  Bootstrap failures:", boot_sev$n_failed, "/ 500\n") # Bootstrap failures: 500 / 500
-# If failures >> original, near-separation is even more pronounced after
-# re-labelling mild PCS+ patients as controls.
+# Optimism 95% CI: [ -0.0636 , 0.0732 ]
+cat("  Bootstrap failures:", boot_sev$n_failed, "/ 500\n") # 0 / 500
+# 0 failures (re-labelling mild PCS+ as controls did NOT worsen near-separation)
 
 # ── 7. Z-score derivation parameters (needed for cross-cohort application) ───
 mean_NBL1_sev <- mean(df_sev$log_NBL1)
@@ -216,12 +216,12 @@ newMAT_sev          <- newMAT_sev[!is.na(newMAT_sev$NBL.1) & !is.na(newMAT_sev$S
 newMAT_sev$Siglec.9_corrected <- newMAT_sev$Siglec.9 * 2
 
 cat("\n=== Validation — severity-based PCS (Score >=", SEV_CUTOFF, ") ===\n")
-cat("N =", nrow(newMAT_sev), "\n") # 155
+cat("N =", nrow(newMAT_sev), "\n") # 159
 cat("PCS distribution:\n")
 print(table(newMAT_sev$PCS))
 # Expect 0 = healthy + mild,  1 = severe only → far fewer positives
-#   0   1 
-#  46 109 
+#   0   1
+#  49 110
 
 
 # Z-score using DERIVATION parameters (no leakage)
@@ -239,11 +239,11 @@ auc_sev_valid <- as.numeric(auc(roc_sev_valid))
 ci_sev_valid  <- ci.auc(roc_sev_valid)
 cut_sev_valid <- coords(roc_sev_valid, "best", best.method = "youden")
 
-cat("\nValidation AUC:", round(auc_sev_valid, 4), "\n") # 0.7402 
-cat("95% CI (DeLong):", round(ci_sev_valid[1], 4), "-", round(ci_sev_valid[3], 4), "\n") # 95% CI (DeLong): 0.6511 - 0.8294 
+cat("\nValidation AUC:", round(auc_sev_valid, 4), "\n") # 0.7508
+cat("95% CI (DeLong):", round(ci_sev_valid[1], 4), "-", round(ci_sev_valid[3], 4), "\n") # 0.6651 - 0.8365
 print(cut_sev_valid)
 # threshold specificity sensitivity
-# 0.02123773   0.7826087   0.6605505
+# 0.02123773   0.7959184   0.6545455
 
 cat("\nConfusion matrix (Youden threshold):\n")
 print(table(
@@ -252,7 +252,7 @@ print(table(
 ))
 #           actual
 # predicted  0  1
-#         0 36 37
+#         0 39 38
 #         1 10 72
 
 # ── 10. ROC plot (derivation vs validation) ───────────────────────────────────
@@ -397,7 +397,7 @@ cat("\nDone \u2014 severity-based Firth model (Score \u2265", SEV_CUTOFF, ").\n"
 ##  Rationale (already demonstrated in the script):                         ##
 ##    • NBL1 + Siglec-9 AUC = 0.968  for diagnosis                         ##
 ##    • NBL1 + Siglec-9 AUC = 0.699  for severity (BioPCS3, lines 500-506) ##
-##    • Serglycin R² = 0.505 for Score in linear regression (line 240)      ##
+##    • Serglycin R² = 0.393 for Score in linear regression (slope=69.3)    ##
 ##    • Score cutoff 26.25 collapses EPV and loses NBL1's entire signal     ##
 ##                                                                           ##
 ##  Prerequisites: df, newMAT (with log_Serg / Serglycin) already in scope ##
@@ -418,7 +418,7 @@ SEV_CUTOFF <- 26.25   # only used for descriptive labelling below
 # ════════════════════════════════════════════════════════════════════════════
 # STAGE 1 — DIAGNOSIS  (NBL-1 + Siglec-9, Firth)
 # ════════════════════════════════════════════════════════════════════════════
-# This is the model already validated in the main script (AUC 0.968 / 0.888).
+# This is the model already validated in the main script (AUC 0.968 / 0.901).
 # We just re-confirm it here for the two-stage narrative.
 
 cat("══ Stage 1: Diagnostic model (NBL-1 + Siglec-9) ══\n")
@@ -459,7 +459,9 @@ cat("Score >= 26.25:", sum(df_sev2$Score >= SEV_CUTOFF), "patients\n")
 fit_sev2 <- lm(Score ~ log_Serg, data = df_sev2)
 cat("\nSeverity model summary:\n")
 print(summary(fit_sev2))
-# Expect: large positive Serglycin coefficient, R² ~0.50 (from earlier section)
+# Actual: R²=0.3929  Adj R²=0.387  slope=69.3  (Spearman rho=0.603, p<10⁻¹¹)
+# Note: R²=0.50 cited in the BioPCS3 rationale was from a different calculation
+# (AUC for the Serglycin tertile classifier, not R² for Score ~ log_Serg)
 
 # Spearman correlation (non-parametric check)
 cor_sev <- cor.test(df_sev2$log_Serg, df_sev2$Score, method = "spearman")
@@ -714,7 +716,7 @@ cat("Optimism-corrected AUC:  ", round(boot_merged3$auc_optimism_corrected, 4), 
 cat("Optimism 95% CI: [",
     round(boot_merged3$optimism_q025, 4), ",",
     round(boot_merged3$optimism_q975, 4), "]\n")
-cat("Bootstrap failures:", boot_merged3$n_failed, "/ 500\n") # 500/500
+cat("Bootstrap failures:", boot_merged3$n_failed, "/ 500\n") # 0 / 500
 
 cat("\n── Bootstrap validation — merged 2-protein ─────\n")
 boot_merged2 <- bootstrap_auc_firth(
@@ -748,8 +750,8 @@ roc_m3_valid <- roc(merged$PCS[merged$cohort == "Validation"],
                     quiet = TRUE)
 
 cat("\n── Merged model stratified by cohort ───────────\n")
-cat("Derivation stratum AUC:", round(as.numeric(auc(roc_m3_deriv)), 4), "\n") # 0.956
-cat("Validation stratum AUC:", round(as.numeric(auc(roc_m3_valid)), 4), "\n") # 0.9356
+cat("Derivation stratum AUC:", round(as.numeric(auc(roc_m3_deriv)), 4), "\n") # 0.9574
+cat("Validation stratum AUC:", round(as.numeric(auc(roc_m3_valid)), 4), "\n") # 0.9473
 # If these are substantially higher than the split-model validation AUC,
 # the merged model is benefiting from data leakage — note it in methods.
 
@@ -836,9 +838,9 @@ p2 <- ggplot(plot_merged,
 
 print(p2)
 
-ggsave("ROC_merged_cohort_Firth.tiff",
+ggsave("figures/ROC_merged_cohort_Firth.tiff",
        plot = p2, width = 7, height = 6,
        dpi = 300, device = "tiff", compression = "lzw")
-ggsave("ROC_merged_cohort_Firth.pdf",
+ggsave("figures/ROC_merged_cohort_Firth.pdf",
        plot = p2, width = 7, height = 6)
 

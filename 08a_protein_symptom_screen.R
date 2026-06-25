@@ -20,23 +20,22 @@
 ##    4. FDR heatmap figures: Panel A (individual symptoms x proteins),     ##
 ##       Panel B (clusters x proteins); no cell reaches q < 0.05.          ##
 ##                                                                           ##
-##  Input   : longcovid_extended_table.csv                                  ##
+##  Input   : dataset_2Long4COVID.csv                                  ##
 ##  Produces: results/symptoms_proteins_statistics.csv (56-test table)      ##
-##            figures/symptom_protein_heatmap.tiff (7 x 8 FDR heatmap)     ##
-##            figures/symptomCluster_biomarker_corr_heatmap.tiff            ##
+##            figures/FDR_heatmap_symptoms_proteins.png/.pdf (7×8 FDR heatmap) ##
 ##                                                                           ##
 ##  Key result: ALL q-values > 0.5 for every protein x symptom pair.       ##
 ##              Cluster-level results also show no significant associations. ##
 ##              Proteins are not proxies for symptom patterns within PCS+.  ##
 ##                                                                           ##
-##  Run order: 8a of 8  (independent of 01-06; only needs the CSV)         ##
+##  Run order: 8a of 10  (independent of 01-06; only needs the CSV)         ##
 ###############################################################################
 
 ################################################################################################################################
 ############# PROTEINS vs PHENOTYPE ############
 ### 7 proteins, 16 symptoms, ~200 patients; 7 × 16 = 112 potential associations.
 
-# setwd("~/Dropbox/Sebi/NatImm/Proteins_vs_symptoms")  # set working directory to repo root before running
+# setwd("<path/to/repo>")  # set working directory to repo root before running
 library(dplyr)
 library(tidyr)
 library(car)
@@ -46,12 +45,11 @@ library(FactoMineR)
 library(mixOmics)
 library(mltools)
 
-# setwd("~/Desktop/Sebastian_agRybniker")  # set working directory to repo root before running
-tab <- read.table("datasets/longcovid_extended_table.csv", sep="\t", header=TRUE)
+# setwd("<path/to/repo>")  # set working directory to repo root before running
+tab <- read.table("datasets/dataset_2Long4COVID.csv", sep="\t", header=TRUE, na.strings=c("","NA","na"))
 head(tab)
 dim(tab) # 246 vs 27
-mat <- tab[,c(2:27)]
-rownames(mat) <- tab[,1]
+mat <- tab[, -1]  # all cols except sample ID; row names stay as default integers
 head(mat)
 dim(mat)
 
@@ -72,24 +70,23 @@ suppressPackageStartupMessages({
 # ----------------------------
 # Load data
 # ----------------------------
-# setwd("~/Desktop/Sebastian_agRybniker")  # set working directory to repo root before running
-tab <- read.table("datasets/longcovid_extended_table.csv", sep = "\t", header = TRUE, check.names = TRUE)
-mat <- tab[, 2:27]
-rownames(mat) <- tab[, 1]
+# setwd("<path/to/repo>")  # set working directory to repo root before running
+tab <- read.table("datasets/dataset_2Long4COVID.csv", sep = "\t", header = TRUE, check.names = TRUE, na.strings=c("","NA","na"))
+mat <- tab[, -1]  # row names stay as default integers
 
-# Column indices (adjust if your table differs)
+# Column indices (adjust if the table layout differs)
 time_col     <- 1   # time 0/1/2
 pcs_col      <- 2   # PCS 0/1
 severity_col <- 3   # severity continuous
 
 biomarker_cols <- 4:10   # <-- adjust if needed (proteins/ELISA columns)
-symptom_cols   <- 11:26  # symptoms 0/1
+symptom_cols   <- 13:28  # symptoms 0/1 (cols 11-12 are Age+Sex)
 
 biomarker_names <- colnames(mat)[biomarker_cols]
 symptom_names   <- colnames(mat)[symptom_cols]
 
 # ----------------------------
-# Choose your top 8 symptoms (EDIT THIS)
+# Choose the top 8 symptoms (EDIT THIS)
 # ----------------------------
 top8 <- c("exhaustion","sleep_problems","dyspnoe","limb_aches",
           "loss_of_concentration","headaches","cough","hair_loss")
@@ -211,8 +208,12 @@ if (requireNamespace("car", quietly = TRUE)) {
   library(car)
   vif_df <- df_pcs[, c("severity","time", top8), drop = FALSE]
   vif_df <- vif_df[complete.cases(vif_df), , drop = FALSE]
-  if (nrow(vif_df) > 10) {
-    fit_vif <- lm(severity ~ time + ., data = vif_df[, c("severity","time", top8), drop = FALSE])
+  # Drop zero-variance predictors to avoid aliased coefficients (e.g., sleep_problems
+  # has NA for all T2 rows → time becomes constant after complete.cases → aliased)
+  keep_cols <- sapply(vif_df, function(x) var(x, na.rm = TRUE) > 0)
+  vif_df <- vif_df[, keep_cols, drop = FALSE]
+  if (nrow(vif_df) > 10 && ncol(vif_df) > 2) {
+    fit_vif <- lm(severity ~ ., data = vif_df)
     VIF <- car::vif(fit_vif)
   } else {
     VIF <- NA
@@ -266,14 +267,15 @@ print(p_heat)
 cat("\n--- PCS+ top8 symptom Spearman correlation matrix ---\n")
 print(round(symp_cor, 3))
 # exhaustion sleep_problems dyspnoe limb_aches loss_of_concentration headaches cough hair_loss
-# exhaustion                 1.000          0.372   0.410      0.254                 0.347     0.165 0.220     0.279
-# sleep_problems             0.372          1.000   0.195      0.328                 0.036     0.387 0.233     0.350
-# dyspnoe                    0.410          0.195   1.000      0.180                 0.155     0.058 0.307     0.126
-# limb_aches                 0.254          0.328   0.180      1.000                -0.083     0.268 0.092     0.237
-# loss_of_concentration      0.347          0.036   0.155     -0.083                 1.000    -0.556 0.116     0.069
-# headaches                  0.165          0.387   0.058      0.268                -0.556     1.000 0.100     0.148
-# cough                      0.220          0.233   0.307      0.092                 0.116     0.100 1.000     0.236
-# hair_loss                  0.279          0.350   0.126      0.237                 0.069     0.148 0.236     1.000
+# exhaustion                 1.000          0.290   0.410      0.254                 0.260     0.165 0.220     0.279
+# sleep_problems             0.290          1.000   0.127      0.211                -0.004     0.277 0.183     0.368
+# dyspnoe                    0.410          0.127   1.000      0.180                 0.242     0.058 0.307     0.126
+# limb_aches                 0.254          0.211   0.180      1.000                 0.017     0.268 0.092     0.237
+# loss_of_concentration      0.260         -0.004   0.242      0.017                 1.000    -0.424 0.220     0.050
+# headaches                  0.165          0.277   0.058      0.268                -0.424     1.000 0.100     0.148
+# cough                      0.220          0.183   0.307      0.092                 0.220     0.100 1.000     0.236
+# hair_loss                  0.279          0.368   0.126      0.237                 0.050     0.148 0.236     1.000
+# (246-row dataset; controls included with sleep_problems=exhaustion=0 → correlations lower than 202-row)
 
 cat("\n--- PCS+ top8 symptom VIFs (from severity ~ time + symptoms; diagnostic only) ---\n")
 print(VIF)
@@ -294,13 +296,13 @@ suppressPackageStartupMessages({
 })
 
 
-# Column indices (adjust if your table differs)
+# Column indices (adjust if the table layout differs)
 time_col     <- 1   # time 0/1/2
 pcs_col      <- 2   # PCS 0/1
 severity_col <- 3   # severity continuous
 
-biomarker_cols <- 4:10   # <-- adjust to your proteins/ELISA columns
-symptom_cols   <- 11:26  # symptoms 0/1
+biomarker_cols <- 4:10   # <-- adjust to the proteins/ELISA columns
+symptom_cols   <- 13:28  # symptoms 0/1 (cols 11-12 are Age+Sex)
 
 biomarker_names <- colnames(mat)[biomarker_cols]
 symptom_names   <- colnames(mat)[symptom_cols]
@@ -450,24 +452,24 @@ CLRES <- CLRES %>% arrange(q, desc(abs(beta_logOR)))
 
 print(CLRES)
 # cluster biomarker   n cluster_prev prev_extreme  OR_perSD     OR_CI_lo     OR_CI_hi    beta_logOR          p         q
-# bio_z...1  fatigue_sleep_cog_any      CCL7 106    0.8490566        FALSE 0.3974293 0.0198661848 1.577214e+01 -0.9227381303 0.61643518 0.9264226
-# bio_z...2  fatigue_sleep_cog_any      CD44 156    0.8589744        FALSE 0.4408717 0.0001502788 3.086298e+01 -0.8190013060 0.67259064 0.9264226
-# bio_z...3  fatigue_sleep_cog_any  Siglec.9 156    0.8589744        FALSE 0.4769238 0.0007695615 4.610905e+00 -0.7403984542 0.50477021 0.9264226
-# bio_z...4        respiratory_any Serglycin 154    0.6753247        FALSE 0.5343727 0.2713401242 1.015511e+00 -0.6266617506 0.05582906 0.9264226
-# bio_z...5  fatigue_sleep_cog_any Serglycin 154    0.8506494        FALSE 0.5977822 0.0000191884 3.559726e+00 -0.5145288520 0.57947896 0.9264226
-# bio_z...6        respiratory_any      CCL7 106    0.7075472        FALSE 1.4250767 0.7260924918 3.881568e+00  0.3542256155 0.38572506 0.9264226
-# bio_z...7              other_any      CCL7 106    0.2358491        FALSE 1.3740940 0.9189810588 2.219132e+00  0.3177946064 0.11974287 0.9264226
-# bio_z...8  fatigue_sleep_cog_any     VSP29 106    0.8490566        FALSE 0.7415398 0.2725213607 3.062110e+07 -0.2990264667 0.61868093 0.9264226
-# bio_z...9       pain_somatic_any Serglycin 154    0.3896104        FALSE 0.7713839 0.4514067691 1.310945e+00 -0.2595691301 0.33620717 0.9264226
-# bio_z...10 fatigue_sleep_cog_any     NBL.1 106    0.8490566        FALSE 0.7773058 0.0954174534 5.319336e+00 -0.2519214903 0.85987297 0.9264226
+# bio_z...1  fatigue_sleep_cog_any      CCL7 106    0.8490566        FALSE 0.3974293 0.0003334504 1.577214e+01 -0.9227381303 0.61643518 0.9264226
+# bio_z...2  fatigue_sleep_cog_any      CD44 156    0.8525641        FALSE 2.0559373 0.0590032782 1.590054e+02  0.7207318269 0.69707513 0.9264226
+# bio_z...3        respiratory_any Serglycin 154    0.6753247        FALSE 0.5343727 0.2713401242 1.015511e+00 -0.6266617506 0.05582906 0.9264226
+# bio_z...4        respiratory_any      CCL7 106    0.7075472        FALSE 1.4250767 0.7260924918 3.881568e+00  0.3542256155 0.38572506 0.9264226
+# bio_z...5  fatigue_sleep_cog_any Serglycin 154    0.8441558        FALSE 1.4240864 0.2833961293 7.557040e+00  0.3535305038 0.66154669 0.9264226
+# bio_z...6              other_any      CCL7 106    0.2358491        FALSE 1.3740940 0.9189810588 2.219132e+00  0.3177946064 0.11974287 0.9264226
+# bio_z...7  fatigue_sleep_cog_any     VSP29 106    0.8490566        FALSE 0.7415398 0.2725213607 1.258305e+06 -0.2990264667 0.61868093 0.9264226
+# bio_z...8       pain_somatic_any Serglycin 154    0.3896104        FALSE 0.7713839 0.4514067691 1.310945e+00 -0.2595691301 0.33620717 0.9264226
+# bio_z...9  fatigue_sleep_cog_any     NBL.1 106    0.8490566        FALSE 0.7773058 0.1061913558 5.319336e+00 -0.2519214903 0.85987297 0.9264226
+# bio_z...10 fatigue_sleep_cog_any  Siglec.9 156    0.8525641        FALSE 0.8217536 0.0088502969 6.892247e+00 -0.1963147099 0.83924696 0.9264226
 # bio_z...11      pain_somatic_any      CD44 156    0.3910256        FALSE 0.8271562 0.4703601222 1.445199e+00 -0.1897617699 0.50422609 0.9264226
 # bio_z...12       respiratory_any      CD44 156    0.6666667        FALSE 1.2054802 0.5901750928 2.596294e+00  0.1868780064 0.61482968 0.9264226
 # bio_z...13             other_any    LILRB2 156    0.2500000        FALSE 0.8320539 0.5296553736 1.259605e+00 -0.1838580646 0.39254481 0.9264226
 # bio_z...14      pain_somatic_any     VSP29 106    0.4339623        FALSE 0.8329757 0.5168649448 1.255429e+00 -0.1827507549 0.39607526 0.9264226
 # bio_z...15             other_any  Siglec.9 156    0.2500000        FALSE 0.8369106 0.5231628725 1.294965e+00 -0.1780380387 0.42830434 0.9264226
-# bio_z...16      pain_somatic_any    LILRB2 156    0.3910256        FALSE 0.8398657 0.5767044102 1.199475e+00 -0.1745133008 0.34072018 0.9264226
-# bio_z...17       respiratory_any     NBL.1 106    0.7075472        FALSE 0.8422491 0.4838443468 1.439928e+00 -0.1716794180 0.53236022 0.9264226
-# bio_z...18 fatigue_sleep_cog_any    LILRB2 156    0.8589744        FALSE 0.8809927 0.3181993951 2.660387e+00 -0.1267059894 0.81001277 0.9264226
+# bio_z...16 fatigue_sleep_cog_any    LILRB2 156    0.8525641        FALSE 1.1948587 0.4664717222 3.599631e+00  0.1780279225 0.72057820 0.9264226
+# bio_z...17      pain_somatic_any    LILRB2 156    0.3910256        FALSE 0.8398657 0.5767044102 1.199475e+00 -0.1745133008 0.34072018 0.9264226
+# bio_z...18       respiratory_any     NBL.1 106    0.7075472        FALSE 0.8422491 0.4838443468 1.439928e+00 -0.1716794180 0.53236022 0.9264226
 # bio_z...19             other_any Serglycin 154    0.2467532        FALSE 0.8901523 0.4768424974 1.672421e+00 -0.1163627289 0.71384315 0.9264226
 # bio_z...20       respiratory_any     VSP29 106    0.7075472        FALSE 1.1195104 0.6907642106 2.050155e+00  0.1128914868 0.64174804 0.9264226
 # bio_z...21             other_any     NBL.1 106    0.2358491        FALSE 0.8962953 0.5428377587 1.471242e+00 -0.1094853014 0.66145726 0.9264226
@@ -478,16 +480,17 @@ print(CLRES)
 # bio_z...26       respiratory_any  Siglec.9 156    0.6666667        FALSE 1.0545478 0.6054759077 1.997249e+00  0.0531120412 0.86024955 0.9264226
 # bio_z...27             other_any     VSP29 106    0.2358491        FALSE 0.9791317 0.5742181173 1.524059e+00 -0.0210891665 0.93024089 0.9646943
 # bio_z...28       respiratory_any    LILRB2 156    0.6666667        FALSE 1.0007887 0.6548868967 1.543891e+00  0.0007884304 0.99709039 0.9970904
+# All q > 0.926; no cluster-protein association survives FDR correction.
 
 ### **** some CI are absurd (super off numbers) - do biological meaning - profile-likelihood instability
 
 sapply(cluster_any_vars, function(v) mean(df_pcs[[v]] == 1, na.rm = TRUE))
-# fatigue_sleep_cog_any       respiratory_any      pain_somatic_any             other_any 
-# 0.6666667             0.5174129             0.3034826             0.1940299 
+# fatigue_sleep_cog_any       respiratory_any      pain_somatic_any             other_any
+# 0.6616915             0.5174129             0.3034826             0.1940299
 sapply(cluster_any_vars, function(v) table(df_pcs[[v]]))
 # fatigue_sleep_cog_any respiratory_any pain_somatic_any other_any
-# 0                    67              97              140       162
-# 1                   134             104               61        39
+# 0                    68              97              140       162
+# 1                   133             104               61        39
 
 # ----------------------------
 # Multiple testing correction (BH/FDR)
@@ -514,10 +517,10 @@ sapply(cluster_any_vars, function(v) {
 })
 
 # fatigue_sleep_cog_any respiratory_any pain_somatic_any   other_any
-# prev             0.6666667       0.5174129        0.3034826   0.1940299
+# prev             0.6616915       0.5174129        0.3034826   0.1940299
 # n              201.0000000     201.0000000      201.0000000 201.0000000
-# n1             134.0000000     104.0000000       61.0000000  39.0000000
-# n0              67.0000000      97.0000000      140.0000000 162.0000000
+# n1             133.0000000     104.0000000       61.0000000  39.0000000
+# n0              68.0000000      97.0000000      140.0000000 162.0000000
 
 # Symptoms cluster strongly among themselves (as you showed earlier).
 # Proteomic markers do not appear to stratify symptom cluster heterogeneity within PCS+.
@@ -675,8 +678,8 @@ p_fdr_symptoms <- ggplot(hm_symp,
 print(p_fdr_symptoms)
 
 # Save
-ggsave("FDR_heatmap_symptoms_proteins.png", p_fdr_symptoms, width = 9, height = 5.5, dpi = 300)
-ggsave("FDR_heatmap_symptoms_proteins.pdf", p_fdr_symptoms, width = 9, height = 5.5)
+ggsave("figures/FDR_heatmap_symptoms_proteins.png", p_fdr_symptoms, width = 9, height = 5.5, dpi = 300)
+ggsave("figures/FDR_heatmap_symptoms_proteins.pdf", p_fdr_symptoms, width = 9, height = 5.5)
 
 
 # ============================================================

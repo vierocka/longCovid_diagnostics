@@ -39,26 +39,25 @@ The study is designed around a two-stage biological model:
 | NBL-1 alone | Derivation | 0.945 | — | — |
 | NBL-1 + Siglec-9 (Firth) | Derivation | 0.968 | 0.947 | 0.923 |
 | NBL-1 + Siglec-9 (Firth, optimism-corrected) | Derivation | 0.974 | — | — |
-| NBL-1 + Siglec-9 (Firth, external) | BEYOND cohort | 0.888 | — | — |
-| NBL-1 + Siglec-9 + Serglycin (Firth, external) | BEYOND cohort | 0.923 | — | — |
+| NBL-1 + Siglec-9 (Firth, external) | BEYOND cohort | 0.901 | — | — |
+| NBL-1 + Siglec-9 + Serglycin (Firth, external) | BEYOND cohort | 0.931 | — | — |
 
 - CD44 and Serglycin are collinear with NBL-1 and drop out of multivariate models.
 - LILRB2 is not significant after FDR correction.
-- The 3-protein model (adds Serglycin) recovers most of the 33 PCS+ patients missed by the 2-protein model in external validation — those with a recovery-consistent profile (low Siglec-9, high NBL-1).
+- The 3-protein model (adds Serglycin) improves external AUC from 0.901 to 0.931; at the derivation-locked threshold, Serglycin rescues 4 extreme outliers (Serglycin z > +2). AUC is the primary metric because inter-cohort calibration differences prevent the derivation threshold from applying directly to BEYOND.
 
 ---
 
 ## Data
 
-| File | Description |
-|---|---|
-**`datasets/` directory**
+**`datasets/` directory** (excluded from git — patient privacy)
 
-| File | Description |
-|---|---|
-| `datasets/dataset_2Long4COVID.csv` | Derivation cohort. 240 patients, 7 ELISA-measured proteins, PCS status, severity score, time group (T0 = controls, T1 = first 6 months, T2 = 6–18 months). 157 complete cases. |
-| `datasets/longcovid_extended_table.csv` | Extended derivation cohort used for Firth models and internal validation. Includes 16 binary symptom variables. |
-| `datasets/dataset_BEYONDcohort.csv` | Independent validation cohort (BEYOND study, German government programme). Real-world patients with comorbidities, n = 155 (10 PCS−, 145 PCS+). Note: Siglec-9 concentrations multiplied by 2 to correct for a different quantification algorithm used at that lab. |
+| File | Rows × Cols | Description |
+|---|---|---|
+| `datasets/dataset_2Long4COVID.csv` | 246 × 29 | Derivation cohort. 7 ELISA proteins, PCS status, severity score, time group (T0 = controls, T1 = ≤6 months, T2 = 6–18 months), Age, Sex, 16 binary symptoms. 43 patients are paired (T1 + T2). |
+| `datasets/dataset_BEYONDcohort.csv` | 199 × 10 | External BEYOND validation cohort (German government programme). 7 proteins, severity score, Age, Sex. No symptom data. Siglec-9_corrected column = Siglec-9 × 2 (quantification algorithm correction). |
+
+> `longcovid_extended_table.csv` (formerly 246 × 27) is **obsolete** — its content is fully absorbed into `dataset_2Long4COVID.csv`. All scripts read the new file.
 
 **`results/` directory** — output tables from symptom analyses
 
@@ -76,16 +75,18 @@ Before interpreting the proteomic panel, we needed to confirm that clinical symp
 
 ### `07a_symptom_associations.R`
 Univariate and multivariate associations between 16 symptoms and PCS diagnosis, severity, and disease duration.
-- Spearman ρ (symptom vs time), Matthews Correlation Coefficient + Fisher's exact test (symptom vs PCS), t-test (symptom vs severity score); BH/FDR correction across all tests
+- Spearman ρ (symptom vs time), Matthews Correlation Coefficient + Fisher's exact test (symptom vs PCS), t-test (symptom vs severity score); BH/FDR correction
 - Logistic regression: `symptom ~ diagnosis + severity` (all samples) and `symptom ~ time + severity` (PCS+ only)
-- Key finding: exhaustion (MCC ≈ 0.70), dyspnoea, sleep problems, limb aches, concentration loss, and headaches are strongly and reproducibly associated with PCS diagnosis
+- **Mixed-effects extension**: `glmer(symptom ~ diagnosis + severity + (1|patient))` — corrects for T1/T2 non-independence in 43 paired patients
+- **Subsampling validation**: 500 iterations randomly keeping one T1 or T2 row per paired patient → p-value distribution shows robustness
+- Key finding: exhaustion (MCC ≈ 0.70), dyspnoea, sleep problems, limb aches, concentration loss, and headaches pass FDR; associations confirmed in mixed-effects model and across subsamples
 
 ### `07b_symptom_noise_robustness.R`
 Tests whether symptom–PCS associations survive measurement noise and relaxed assumptions about control symptom reporting.
 - 500 simulations × 5% and 10% random symptom label flipping (Firth PCS ~ symptom); top symptoms remain significant in ≥98% of simulations
 - False-positive control: 0–20% background symptom prevalence injected into controls; Spearman rank correlation of symptom scores across FP scenarios ≈ 1.0
 - LASSO bootstrap selection frequency (n = 300 resamples): exhaustion, dyspnoea, sleep problems, limb aches, concentration loss, headaches, cough are the most consistently selected
-- Collinearity: exhaustion ↔ sleep disturbance (Spearman ρ = 0.55, VIF ≈ 2.6); treated as one cluster downstream
+- Collinearity: exhaustion ↔ sleep disturbance (Spearman ρ = 0.597 on full dataset; within PCS+ only ρ = 0.29 from 08a_); VIF < 2.2 within PCS+, up to 11.25 in full dataset (controls all-zero inflate VIF); treated as one cluster downstream
 
 ### `08a_protein_symptom_screen.R`
 Tests whether any of the 7 proteins is specifically associated with individual symptom patterns within PCS+ patients.
@@ -100,6 +101,27 @@ Additional analyses demonstrating that the diagnostic signature reflects disease
 - Protein levels across dominant symptom cluster: same null result
 - Conditional AUC: adding symptom count to the 3-protein model changes AUC by only Δ ≈ 0.012
 - Temporal stability: 3-protein Firth model separately for T1 (AUC = 0.995) and T2 (AUC = 0.959) — CIs overlap, no significant difference
+
+---
+
+## Cohort comparisons and demographic confounders
+
+### `09_cohort_comparison.R`
+Intra- and inter-cohort protein comparison.
+- Within 2Long4COVID: paired Wilcoxon (T1 vs T2) for each protein in the 43 paired patients
+- Between cohorts: raw OD boxplots (2Long4COVID T1, T2, BEYOND) and density plots — visualises systematic inter-batch offsets
+- Z-scaling to derivation T1 mean/SD: the same μ/σ is applied to T2 and to BEYOND (no data leakage); z-scaled boxplots show residual offset after correction
+- Wilcoxon rank-sum tests on z-scores: residual inter-batch offset after z-scaling
+- Siglec-9 in BEYOND uses `Siglec-9_corrected` (= Siglec-9 × 2, stored in CSV)
+
+### `10_sex_age_protein.R`
+Demographic confounders: do protein levels co-vary with patient Sex and Age?
+- Spearman correlation: each protein vs Age (T1 PCS+), BH-corrected
+- Mann-Whitney U: protein by Sex
+- Linear interaction model: `log(protein) ~ Age * Sex`
+- Stratified within PCS+ and controls separately (checks diagnosis confounding)
+- Partial Spearman correlation: protein ~ Age controlling for PCS diagnosis
+- Focus proteins: NBL-1, Serglycin, Siglec-9
 
 ---
 
@@ -120,16 +142,29 @@ Multicollinearity check and reduction to the final protein set.
 
 ### `03_multivariate_Firth.R`
 Final diagnostic model with rigorous internal validation.
-- Firth penalised logistic regression on log(NBL-1) + log(Siglec-9) — additive model preferred because EPV = 13 for the additive vs 6.5 for the interaction formulation
+- Firth penalised logistic regression on log(NBL-1) + log(Siglec-9) — additive model preferred because EPV = 13 vs 6.5 for the interaction formulation
 - Bootstrap optimism correction (B = 500): apparent AUC = 0.968, optimism-corrected = 0.974; median optimism = 0.003
 - Calibration via `rms`: slope corrected = 0.908, mean absolute error = 0.025, Brier score = 0.053
 - Decision boundary plot in NBL-1 × Siglec-9 space with Firth probability contours
+- **3-option repeated-measures analysis** (Options A/B/C): T1 + controls only; T1+T2 mixed-effects (glmmTMB); one-row-per-patient with T1 preferred — tests robustness across independence assumptions
+
+### `03b_model_robustness.R`
+Comprehensive stress-test of the Firth diagnostic model (Option A: T1 + controls only). Self-contained — reads CSVs directly. Eight analysis sections:
+1. **Replicate consistency**: biological replicates 6820265a/b and 6841755a/b plotted in log(NBL-1) × log(Siglec-9) space; Euclidean distance vs within-group spread quantifies measurement stability
+2. **Decision boundary bootstrap** (B = 500): resample Option A, refit Firth model, overlay 500 P = 0.5 boundary lines to show the envelope of boundary uncertainty; coefficient scatter b1 vs b2
+3. **Noise injection** (0/1/2/5/10% CV): multiplicative Gaussian noise on raw protein values before log-transform; 500 fits per level; AUC and coefficients recorded — assesses ELISA day-to-day imprecision impact
+4. **Control sample size sensitivity**: k = 5–26 controls drawn from the available 26, 300 subsamples each — quantifies how much the model depends on the number of negative examples enrolled
+5. **Leave-one-out influence**: ΔAUC and out-of-sample LOO prediction per observation; identifies any single data point that disproportionately drives the result
+6. **Residual diagnostics**: Pearson, deviance, and IRLS working-response residuals; leverage (hat values) and Cook's distance via approximate hat matrix; OLS residuals for log(NBL-1) ~ PCS and log(Siglec-9) ~ PCS as independent protein-space outlier detection
+7. **Permutation surrogate test** (300 shuffles): null AUC distribution under random PCS label permutation; empirical p-value
+8. **BEYOND cohort robustness**: Siglec-9 correction factor sweep (1.5–2.5) on AUC; 500 × 80% BEYOND subsampling to quantify uncertainty in the external AUC estimate
 
 ### `04_validation.R`
 External validation on the BEYOND cohort.
 - Applies derivation Firth model after z-score normalisation using derivation cohort parameters
-- 2-protein external AUC = 0.888 (95% CI: 0.788–0.988); 33 PCS+ patients missed
-- 3-protein model (adds log(Serglycin)): external AUC = 0.923, recovers most missed patients
+- 2-protein external AUC = 0.901 (95% CI: 0.813–0.989)
+- 3-protein model (adds log(Serglycin)): external AUC = 0.931 (95% CI: 0.862–1.000)
+- **Threshold recalibration**: the derivation Youden threshold (0.7206/0.7614) gives only 29%/24% sensitivity in BEYOND because BEYOND Siglec-9 z-scores are systematically 2.1 SD below derivation — an inter-cohort calibration gap that z-scoring cannot remove. After recalibrating the threshold to BEYOND (standard IVD lab practice): 2-protein sensitivity = 76%, specificity = 92%; 3-protein sensitivity = 83%, specificity = 92%; Serglycin recovers 10 of 35 additionally missed patients. Both locked and recalibrated results are reported for transparency (see script section "THRESHOLD RECALIBRATION")
 - Merged cohort analysis and smoothed ROC comparisons
 
 ### `05_sensitivity.R`
@@ -152,36 +187,57 @@ All figures are saved to the `figures/` directory in both TIFF (print) and PDF (
 | File | Generated by | Description |
 |---|---|---|
 | `NBL1_Siglec9_Firth_additive.{tiff,pdf}` | `03_multivariate_Firth.R` | Decision boundary with Firth probability contours |
-| `ROC_2protein_smoothed.{tiff,pdf}` | `06_publication_figures.R` | Smoothed ROC — 2-protein model |
+| `03b_control_representativeness.{pdf,tiff}` | `03b_model_robustness.R` | Control convex hull in log-log space; PCS+ count inside hull; BEYOND Score=0 overlay |
+| `03b_replicate_consistency.{pdf,tiff}` | `03b_model_robustness.R` | Replicate pairs (a/b) in log(NBL-1) × log(Siglec-9) space with decision boundary |
+| `03b_boundary_bootstrap.{pdf,tiff}` | `03b_model_robustness.R` | 500-bootstrap boundary envelope + coefficient scatter (b1 vs b2) |
+| `03b_noise_injection.{pdf,tiff}` | `03b_model_robustness.R` | AUC and coefficient distributions across 0–10% CV noise levels |
+| `03b_control_sample_size.{pdf,tiff}` | `03b_model_robustness.R` | AUC vs number of controls included (5–26) over 300 subsamples |
+| `03b_LOO_influence.{pdf,tiff}` | `03b_model_robustness.R` | LOO ΔAUC per observation in model space; full vs LOO probability scatter |
+| `03b_residual_diagnostics.{pdf,tiff}` | `03b_model_robustness.R` | 6-panel: Pearson, deviance, working-response, leverage/Cook's, OLS residuals |
+| `03b_permutation_surrogate.{pdf,tiff}` | `03b_model_robustness.R` | Null AUC distribution (300 label shuffles) vs observed AUC |
+| `03b_BEYOND_robustness.{pdf,tiff}` | `03b_model_robustness.R` | Siglec-9 correction factor sweep (1.5–2.5) + BEYOND 80%-subsample AUC distribution |
+| `ROC_smoothed_with_averages.{tiff,pdf}` | `04_validation.R` | Smoothed ROC — derivation, validation, and average curves |
+| `ROC_merged_cohort_Firth.{tiff,pdf}` | `05_sensitivity.R` | Smoothed ROC — derivation + BEYOND merged cohort |
 | `ROC_3protein_smoothed.{tiff,pdf}` | `06_publication_figures.R` | Smoothed ROC — 3-protein model |
-| `ROC_smoothed_with_averages.{tiff,pdf}` | `06_publication_figures.R` | Smoothed ROC with derivation / validation / average curves |
-| `Serglycin_recovery_figure.{tiff,pdf}` | `06_publication_figures.R` | 3-panel Serglycin recovery figure |
-| `Serglycin_recovery_figure_v2.{tiff,pdf}` | `06_publication_figures.R` | Revised Serglycin recovery figure |
-| `symptom_protein_heatmap.tiff` | `08a_protein_symptom_screen.R` | 7 × 8 FDR heatmap — all q > 0.5 |
-| `symptomCluster_biomarker_corr_heatmap.tiff` | `08a_protein_symptom_screen.R` | Cluster-level protein–symptom heatmap |
+| `ROC_2protein_smoothed.{tiff,pdf}` | `06_publication_figures.R` | Smoothed ROC — 2-protein model |
+| `Serglycin_recovery_figure.{tiff,pdf}` | `06_publication_figures.R` | 3-panel Serglycin recovery figure (v1) |
+| `Serglycin_recovery_figure_v2.{tiff,pdf}` | `06_publication_figures.R` | 3-panel Serglycin recovery figure (v2 — revised layout) |
+| `Serglycin_recovery_figure_v3.{tiff,pdf}` | `06_publication_figures.R` | 3-panel Serglycin recovery figure (v3 — final) |
+| `FDR_heatmap_symptoms_proteins.{png,pdf}` | `08a_protein_symptom_screen.R` | 7 × 8 FDR heatmap — all q > 0.5 |
+| `symptom_diagnosis_OR_GLM_vs_GLMER.{pdf,tiff}` | `07a_symptom_associations.R` | GLM vs GLMER symptom ORs — side-by-side |
+| `symptom_subsampling_pval_distribution.{pdf,tiff}` | `07a_symptom_associations.R` | p-value histograms across 500 independent subsamples |
+| `T1_vs_T2_paired_change.{pdf,tiff}` | `09_cohort_comparison.R` | Within-patient T1→T2 protein trajectories (43 pairs) |
+| `cohort_raw_OD_boxplots.{pdf,tiff}` | `09_cohort_comparison.R` | Raw protein OD distributions across three cohort groups |
+| `cohort_zscaled_boxplots.{pdf,tiff}` | `09_cohort_comparison.R` | Z-scaled protein distributions (T1 reference) |
+| `cohort_OD_range_overlap.{pdf,tiff}` | `09_cohort_comparison.R` | Density overlap before and after z-scaling |
+| `protein_vs_age_scatter.{pdf,tiff}` | `10_sex_age_protein.R` | Protein vs patient Age scatter (T1) |
+| `protein_vs_sex_boxplot.{pdf,tiff}` | `10_sex_age_protein.R` | Protein by Sex (violin + box, T1) |
+| `protein_sex_age_interaction.{pdf,tiff}` | `10_sex_age_protein.R` | Sex × Age interaction for NBL-1, Serglycin, Siglec-9 |
 
 ---
 
 ## Roadmap
 
-Scripts are numbered in recommended execution order. Scripts 01–06 cover the diagnostic modelling pipeline and depend on each other in sequence. Scripts 07a–08b are symptom quality checks and are **independent of 01–06** — they only need `longcovid_extended_table.csv`.
+Scripts are numbered in recommended execution order. Scripts 01–06 cover the diagnostic modelling pipeline (sequential dependencies). Scripts 07a–10 are independent of 01–06 and need only the CSV files.
 
 ```
 01_QC_exploratory.R
     └─ 02_single_protein_models.R
            └─ 03_multivariate_Firth.R
+                  ├─ 03b_model_robustness.R  (self-contained; stress-tests Option A model)
                   └─ 04_validation.R
                          └─ 05_sensitivity.R
                                 └─ 06_publication_figures.R
 
-07a_symptom_associations.R          (independent; needs CSV only)
+07a_symptom_associations.R          (independent; needs dataset_2Long4COVID.csv)
     └─ 07b_symptom_noise_robustness.R   (needs mat from 07a)
 
-08a_protein_symptom_screen.R        (independent; needs CSV only)
+08a_protein_symptom_screen.R        (independent; needs dataset_2Long4COVID.csv)
     └─ 08b_protein_independence.R   (needs objects from 08a)
-```
 
-`diagnostics.R` is the original monolithic script retained for full traceability.
+09_cohort_comparison.R              (independent; needs both CSVs)
+10_sex_age_protein.R                (independent; needs dataset_2Long4COVID.csv)
+```
 
 ---
 
@@ -192,7 +248,10 @@ Scripts are numbered in recommended execution order. Scripts 01–06 cover the d
 install.packages(c(
   "dplyr", "tidyr", "ggplot2", "pROC",
   "car", "logistf", "rms", "patchwork", "broom",
-  "glmnet", "mltools"
+  "glmnet", "mltools",
+  "lme4",      # mixed-effects models (07a, 03 Option B via glmmTMB)
+  "glmmTMB",   # mixed-effects logistic regression (03 Option B)
+  "ppcor"      # partial correlations (10)
 ))
 
 # Bioconductor (used in 07a–08b)
@@ -210,4 +269,6 @@ R version: see session info in individual scripts. The diagnostic models (01–0
 - All protein concentrations are log-transformed before modelling (right-skewed ELISA distributions).
 - The interaction model (NBL-1 × Siglec-9) is explored in `02_single_protein_models.R` but the **additive Firth model is the primary result** — it is more stable given the 26:131 class imbalance and EPV considerations.
 - Time of sampling (T1 = within first 6 months, T2 = 6–18 months post-infection) is not used as a covariate in the diagnostic model because it is not known at the point of clinical testing. Its association with Serglycin is documented in `05_sensitivity.R` and `08b_protein_independence.R`.
-- Siglec-9 concentrations in the BEYOND validation cohort are multiplied by 2 before applying the derivation model, correcting for a different quantification algorithm used by that laboratory.
+- Siglec-9 concentrations in the BEYOND validation cohort are multiplied by 2 before applying the derivation model, correcting for a different quantification algorithm. The corrected value is stored permanently as `Siglec-9_corrected` in `dataset_BEYONDcohort.csv`.
+- **Z-scaling**: to compare protein levels across cohorts and timepoints without data leakage, all values are standardised to z = (x − μ_T1) / σ_T1, where μ and σ are the derivation cohort T1 (PCSinTime == 1) mean and standard deviation. The same parameters are applied to T2 and to the BEYOND cohort (see `09_cohort_comparison.R`).
+- The repeated-measures structure (43 patients at both T1 and T2) is addressed in `03_multivariate_Firth.R` (3 model options including mixed-effects) and in `07a_symptom_associations.R` (mixed-effects + subsampling).

@@ -24,7 +24,11 @@ Bootstrap optimism correction (B = 500 resamples) was applied to estimate overfi
 
 ## External validation
 
-The derivation Firth model was applied to the BEYOND cohort after z-score normalisation using the mean and standard deviation of each protein from the derivation cohort. A three-protein extension (adding log(Serglycin)) was also evaluated.
+Raw ELISA optical density values differ systematically between the derivation (2Long4COVID) and validation (BEYOND) cohorts — attributable to different laboratories, measurement platforms, reagent lots, and quantification algorithms. To place both cohorts on a common scale without introducing data leakage, each protein was z-score normalised using the **derivation T1 mean and standard deviation**: z = (x − μ_T1) / σ_T1. The same μ and σ were applied to BEYOND. Siglec-9 concentrations in BEYOND were first multiplied by 2 to correct for a known algorithm difference (correction factor already stored in `dataset_BEYONDcohort.csv`).
+
+The derivation Firth model was then applied to the z-scored BEYOND data. AUC (rank-based, threshold-independent) was the primary validation metric. For sensitivity and specificity, the **derivation Youden-optimal threshold** was applied directly to BEYOND without re-optimisation. This is the methodologically correct approach: re-deriving the threshold from the validation ROC would test threshold-optimisation ability rather than calibration generalisability. Because residual inter-cohort offsets persist in the z-scored predictions (z-scoring removes the mean offset but not non-linear scale or reagent differences), applying the derivation threshold to BEYOND yields lower sensitivity than a BEYOND-optimised threshold. This is explicitly documented and reflects the degree of calibration mismatch between cohorts.
+
+A three-protein extension (adding log(Serglycin)) was also evaluated.
 
 ## Severity analysis
 
@@ -37,6 +41,14 @@ Associations between 16 binary symptoms and PCS diagnosis, clinical severity, an
 Noise robustness was assessed by randomly flipping 5% and 10% of symptom labels (500 permutations each) and refitting Firth logistic regression `PCS ~ symptom` in each simulation. Results are summarised as the fraction of simulations in which the association remained significant (p < 0.05) and as median odds ratios with 2.5–97.5 percentile ranges. A LASSO bootstrap (n = 300 resamples, `lambda.1se`) assessed which symptoms were consistently selected in multivariable models.
 
 To test whether the seven proteins are specifically associated with symptom patterns within PCS+ patients, logistic regression was fitted for each combination of 8 top symptoms and 7 proteins (`symptom ~ biomarker_z + time + severity`; 56 tests) restricted to PCS+ patients only. The same analysis was repeated at the symptom-cluster level (4 clusters; Firth logistic). All p-values were BH/FDR-corrected.
+
+## Demographic confounders
+
+To assess whether the diagnostic proteins are confounded by patient Age or Sex, Spearman correlations between log(protein) and Age were computed for T1 PCS+ patients (n = 104; controls lack Age/Sex data). Mann-Whitney U tests compared log(protein) by Sex. A linear interaction model `log(protein) ~ Age × Sex` was also fitted. All p-values were BH/FDR-corrected across the seven proteins. Partial Spearman correlations controlling for sampling time (T1 vs T2) within all PCS+ patients provided an additional check. All tests were performed in T1 PCS+ patients (the primary analysis set); controls were excluded because Age and Sex were not collected for the control group.
+
+## Cohort comparison
+
+Within the derivation cohort, paired Wilcoxon signed-rank tests compared protein levels between T1 and T2 for the 43 patients sampled at both timepoints. Between cohorts, raw OD distributions and z-scaled distributions (standardised to T1 derivation mean/SD) were compared visually (boxplots, density plots) and by Wilcoxon rank-sum tests. Residual significance after z-scaling indicates systematic inter-cohort offsets that cannot be removed by a simple location correction — consistent with differences in assay protocols, reagent lots, and quantification algorithms between cohorts.
 
 ## Software
 

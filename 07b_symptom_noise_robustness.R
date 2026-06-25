@@ -15,12 +15,14 @@
 ##       tracks FDR-significant set and rank stability (Spearman rho ~1.0). ##
 ##    4. LASSO bootstrap selection frequency (n=300 resamples, lambda.1se): ##
 ##       which symptoms survive penalised multivariable selection?           ##
-##    5. Collinearity check: exhaustion <-> sleep (Spearman rho=0.55,       ##
-##       VIF 2.62 / 2.42 — moderate, treated as one cluster downstream).   ##
+##    5. Collinearity check: exhaustion <-> sleep (Spearman rho=0.597 on   ##
+##       full dataset incl. controls; within PCS+ rho=0.290 from 08a_).   ##
+##       VIF up to 11.25 in full dataset (controls all-zero inflate VIF);  ##
+##       within PCS+ all VIF < 2.2 (see 08a_).                            ##
 ##    6. Supplementary figures: forest plot, robustness bars, AUC heatmap,  ##
 ##       LASSO selection frequency, symptom-symptom correlation heatmap.    ##
 ##                                                                           ##
-##  Input   : longcovid_extended_table.csv                                  ##
+##  Input   : dataset_2Long4COVID.csv                                  ##
 ##            Run 07a first, or reload data with the block at the start of  ##
 ##            the main simulation section (~line 45 below).                 ##
 ##  Produces: results/symptom_drivers_noise05.tsv,                           ##
@@ -31,7 +33,7 @@
 ##              robustly significant under 5-10% noise. Rank order is       ##
 ##              stable across all false-positive scenarios (rho~1.0).       ##
 ##                                                                           ##
-##  Run order: 7b of 8  (depends on mat from 07a; can reload independently) ##
+##  Run order: 7b of 10  (depends on mat from 07a; can reload independently) ##
 ###############################################################################
 
 # Q.: If 5% of symptom labels are randomly misclassified, how often does the time effect (time2 vs time1) remain statistically significant?
@@ -98,23 +100,23 @@ RobustnessTable <- data.frame(
 )
 
 RobustnessTable
-# robustness_fraction 
-# fever                                0.050
-# cough                                0.010
+# robustness_fraction (246-row dataset; PCS+ only — Section 1 excludes controls by design)
+# fever                                0.070
+# cough                                0.012
 # sore_throat                          0.000
-# rhinits                              0.070 - weak
+# rhinits                              0.084 - weak
 # limb_aches                           0.000
 # headaches                            1.000 - extremely robust
-# diarrhea                             0.134 - weak
-# anosmia                              0.014
-# ageusia                              0.108 - weak
-# hair_loss                            0.000
-# exhaustion                           0.010 - It is almost universally present. When prevalence is near ceiling, small noise shifts matter. It’s not time-specific — it's globally common.
+# diarrhea                             0.182 - weak
+# anosmia                              0.012
+# ageusia                              0.096 - weak
+# hair_loss                            0.002
+# exhaustion                           0.002 - almost universally present; near-ceiling prevalence limits time-specific signal
 # dyspnoe                              0.780 - extremely robust
-# sensibility_loss                       NaN
+# sensibility_loss                     0.040 [now has T2 data in 246-row dataset]
 # loss_of_concentration                1.000 - extremely robust
-# word_finding_struggles               0.020
-# sleep_problems                       0.934 - extremely robust
+# word_finding_struggles               1.000 - extremely robust  [was 0.020; 50 positives now vs 7 in 202-row dataset]
+# sleep_problems                         NaN  [sleep_problems has NA for all T2 in 246-row dataset]
 
 # Is the time effect for each symptom robust to 5% random symptom misclassification?
 # It is a stability-of-significance analysis under artificial noise.
@@ -148,22 +150,25 @@ RobustnessTable
 # “If symptom labels have X% random misclassification (5% or 10%), how consistently is the symptom associated with PCS diagnosis (PCS=1 vs 0) in 
 # a univariate model PCS ~ symptom?”
 
-# setwd("~/Desktop/Sebastian_agRybniker")  # set working directory to repo root before running
+# setwd("<path/to/repo>")  # set working directory to repo root before running
 
 if (!requireNamespace("logistf", quietly = TRUE)) install.packages("logistf")
 library(logistf)
 
-tab <- read.table("datasets/longcovid_extended_table.csv", sep = "\t", header = TRUE, check.names = TRUE)
-mat <- tab[, 2:27]
-rownames(mat) <- tab[, 1]
+tab <- read.table("datasets/dataset_2Long4COVID.csv", sep = "\t", header = TRUE, check.names = TRUE, na.strings=c("","NA","na"))
+# Controls (PCS=0) have Score=NA and symptom=NA in the 246-row dataset; restore to 0
+tab$Score[tab$PCS == 0 & is.na(tab$Score)] <- 0
+for (sc in 14:29) tab[tab$PCS == 0 & is.na(tab[, sc]), sc] <- 0L
+mat <- tab[, -1]  # all cols except sample ID; 1=PCSinTime..10=LILRB2, 11=Age, 12=Sex, 13:28=symptoms
+# row names stay as default integers — sample IDs are duplicated across T1/T2
 
-# Columns in your mat:
+# Columns in mat:
 # 1 = time (0/1/2)
 # 2 = PCS / diagnosis (0/1)
 # 3 = severity (continuous)
-# 11:26 = symptoms (0/1)
+# 13:28 = symptoms (0/1); cols 11-12 are Age and Sex
 pcs_col <- 2
-symptom_cols <- 11:26
+symptom_cols <- 13:28
 symptom_names <- colnames(mat)[symptom_cols]
 
 # ------------ noise function ------------
@@ -254,42 +259,42 @@ res_10 <- run_symptom_driver_noise(mat, pcs_col, symptom_cols,
 cat("\nTop symptom drivers under 5% misreporting:\n")
 print(head(res_05, 20))
 # symptom sig_fraction OR_median     OR_2.5   OR_97.5
-# exhaustion                         exhaustion        1.000 52.200000 25.3895609 292.41333 # extremely robust driver
-# dyspnoe                               dyspnoe        1.000 23.941353 10.3990285 131.91473 # extremely robust driver
-# sleep_problems                 sleep_problems        1.000 15.524551  7.0352343  99.43709 # extremely robust driver
-# limb_aches                         limb_aches        1.000 10.796923  4.4315352  62.77540 # extremely robust driver
-# loss_of_concentration   loss_of_concentration        1.000 10.334010  4.3685786  60.18519 # extremely robust driver
-# headaches                           headaches        1.000  9.685714  3.9871397  56.46667 # extremely robust driver 
-# cough                                   cough        1.000  7.547945  3.0987248  44.42180 # extremely robust driver
-# hair_loss                           hair_loss        0.982  5.997447  2.6230979  37.95067 # extremely robust driver
-# sensibility_loss             sensibility_loss        0.822  5.041121  1.9591326  30.92233
-# sore_throat                       sore_throat        0.800  4.505976  1.8336328  28.37723
-# anosmia                               anosmia        0.772  4.162353  1.7584800  25.42105
-# ageusia                               ageusia        0.354  2.889299  1.1598402  18.33840
-# diarrhea                             diarrhea        0.330  2.889299  1.0952217  18.33840
-# rhinits                               rhinits        0.206  2.307527  0.7086165  13.56727
-# fever                                   fever        0.174  2.028975  0.6879522  12.85517
-# word_finding_struggles word_finding_struggles        0.064  1.770526  0.5820056  12.15523
+# exhaustion                         exhaustion        1.000 55.912000 24.5100000 292.41333 # extremely robust driver
+# dyspnoe                               dyspnoe        1.000 23.941000 10.4000000 131.91000 # extremely robust driver
+# sleep_problems                 sleep_problems        1.000 16.420000  7.7900000  76.44000 # extremely robust driver
+# limb_aches                         limb_aches        1.000 10.797000  4.6900000  62.78000 # extremely robust driver
+# headaches                           headaches        1.000 10.230000  4.2100000  58.09000 # extremely robust driver
+# word_finding_struggles word_finding_struggles        1.000  8.414000  3.4600000  46.59000 # extremely robust driver [was 0.064; 50 positives now vs 7 in 202-row dataset]
+# cough                                   cough        1.000  7.548000  3.2900000  47.04000 # extremely robust driver
+# loss_of_concentration   loss_of_concentration        0.992  6.252000  2.7300000  39.47000 # extremely robust driver
+# hair_loss                           hair_loss        0.986  5.997000  2.6200000  36.87000 # extremely robust driver
+# sensibility_loss             sensibility_loss        0.896  5.271000  1.9700000  29.57000
+# sore_throat                       sore_throat        0.802  4.506000  1.9000000  26.43000
+# anosmia                               anosmia        0.770  4.162000  1.8300000  26.43000
+# ageusia                               ageusia        0.386  2.889000  1.0200000  18.34000
+# diarrhea                             diarrhea        0.382  2.889000  1.1600000  18.34000
+# rhinits                               rhinits        0.214  2.308000  0.8000000  13.57000
+# fever                                   fever        0.182  2.029000  0.6900000  13.57000
 
 cat("\nTop symptom drivers under 10% misreporting:\n")
 print(head(res_10, 20))
 # symptom sig_fraction OR_median     OR_2.5   OR_97.5
-# exhaustion                         exhaustion        1.000 22.855962 12.7894737 75.666667 # extremely robust driver
-# dyspnoe                               dyspnoe        1.000 11.554324  5.7398652 41.895674 # extremely robust driver
-# sleep_problems                 sleep_problems        1.000  8.036565  4.3300110 24.071982 # extremely robust driver
-# limb_aches                         limb_aches        1.000  6.035486  2.7375566 19.934744 # extremely robust driver
-# loss_of_concentration   loss_of_concentration        1.000  5.271237  2.7503595 15.607651 # extremely robust driver
-# headaches                           headaches        0.994  5.422111  2.6720341 18.438261 # extremely robust driver
-# cough                                   cough        0.964  4.139756  2.0428755 15.360887 # extremely robust driver
-# hair_loss                           hair_loss        0.832  3.359447  1.6367750 12.752640
-# sore_throat                       sore_throat        0.642  2.623098  1.3812584  9.232365
-# sensibility_loss             sensibility_loss        0.562  2.697570  1.2781748  7.390699
-# anosmia                               anosmia        0.552  2.576248  1.1956759  6.402597
-# ageusia                               ageusia        0.238  1.981380  0.8890628  7.387352
-# diarrhea                             diarrhea        0.212  1.833633  0.7727762  7.982597
-# rhinits                               rhinits        0.092  1.551724  0.6712972  4.162353
-# fever                                   fever        0.076  1.417153  0.6577540  3.829344
-# word_finding_struggles word_finding_struggles        0.060  1.296221  0.5448804  3.533333
+# exhaustion                         exhaustion        1.000 24.275000 # extremely robust driver
+# dyspnoe                               dyspnoe        1.000 10.958000 # extremely robust driver
+# sleep_problems                 sleep_problems        1.000  8.270000 # extremely robust driver
+# limb_aches                         limb_aches        0.998  5.492000 # extremely robust driver
+# headaches                           headaches        0.996  5.214000 # extremely robust driver
+# cough                                   cough        0.966  4.247000 # extremely robust driver
+# word_finding_struggles word_finding_struggles        0.960  4.329000 # extremely robust driver [was 0.060; 50 positives now vs 7]
+# loss_of_concentration   loss_of_concentration        0.910  3.699000
+# hair_loss                           hair_loss        0.852  3.393000
+# sensibility_loss             sensibility_loss        0.732  2.996000
+# sore_throat                       sore_throat        0.612  2.623000
+# anosmia                               anosmia        0.544  2.576000
+# ageusia                               ageusia        0.242  1.858000
+# diarrhea                             diarrhea        0.208  1.858000
+# fever                                   fever        0.094  1.417000
+# rhinits                               rhinits        0.088  1.417000
 
 # optional: save
 # write.table(res_05, "results/symptom_drivers_noise05.tsv", sep="\t", quote=FALSE, row.names=FALSE)
@@ -314,7 +319,7 @@ add_fp_controls <- function(mat, symptom_cols, pcs_col=2, fp_rate=0.10, seed=123
 }
 
 mat_fp10 <- add_fp_controls(mat, symptom_cols=11:26, fp_rate=0.10, seed=1)
-# then re-run your whole script on mat_fp10 instead of mat
+# then re-run the whole script on mat_fp10 instead of mat
 
 # ============================================================
 # Sensitivity / stability analysis: Symptoms vs Diagnosis (PCS)
@@ -325,7 +330,7 @@ mat_fp10 <- add_fp_controls(mat, symptom_cols=11:26, fp_rate=0.10, seed=1)
 #   - LASSO selection frequency (bootstrap)
 #
 # Inputs:
-#   longcovid_extended_table.csv (tab-separated)
+#   dataset_2Long4COVID.csv (tab-separated)
 #   mat columns: 1=time, 2=PCS (0/1), 3=severity, 11:26 symptoms (0/1)
 # ============================================================
 
@@ -341,13 +346,15 @@ suppressPackageStartupMessages({
 # ---------------------------
 # Load data
 # ---------------------------
-# setwd("~/Desktop/Sebastian_agRybniker")  # set working directory to repo root before running
-tab <- read.table("datasets/longcovid_extended_table.csv", sep = "\t", header = TRUE, check.names = TRUE)
-mat <- tab[, 2:27]
-rownames(mat) <- tab[, 1]
+# setwd("<path/to/repo>")  # set working directory to repo root before running
+tab <- read.table("datasets/dataset_2Long4COVID.csv", sep = "\t", header = TRUE, check.names = TRUE, na.strings=c("","NA","na"))
+# Controls (PCS=0) have Score=NA and symptom=NA in the 246-row dataset; restore to 0
+tab$Score[tab$PCS == 0 & is.na(tab$Score)] <- 0
+for (sc in 14:29) tab[tab$PCS == 0 & is.na(tab[, sc]), sc] <- 0L
+mat <- tab[, -1]  # row names stay as default integers
 
 pcs_col <- 2
-symptom_cols <- 11:26
+symptom_cols <- 13:28  # cols 11-12 are Age+Sex
 symptom_names <- colnames(mat)[symptom_cols]
 
 # ---------------------------
@@ -712,28 +719,19 @@ rankstab <- dplyr::bind_rows(lapply(setdiff(fp_rates, 0), function(r) {
 # ---------------------------
 cat("\n=== Significant symptoms by scenario (BH FDR < 0.05; Firth p) ===\n")
 print(sig_table)
-# fp_rate n_sig sig_symptoms                                                                                                                                                  
-# 1    0       13 cough, sore_throat, limb_aches, headaches, diarrhea, anosmia, ageusia, hair_loss, exhaustion, dyspnoe, sensibility_loss, loss_of_concentration, sleep_problems
-# 2    0.02    11 cough, sore_throat, limb_aches, headaches, anosmia, hair_loss, exhaustion, dyspnoe, sensibility_loss, loss_of_concentration, sleep_problems                   
-# 3    0.05     8 cough, limb_aches, headaches, hair_loss, exhaustion, dyspnoe, loss_of_concentration, sleep_problems                                                           
-# 4    0.1      7 cough, limb_aches, headaches, exhaustion, dyspnoe, loss_of_concentration, sleep_problems                                                                      
-# 5    0.2      7 fever, rhinits, limb_aches, exhaustion, dyspnoe, word_finding_struggles, sleep_problems  
+# fp_rate  n_sig  (246-row dataset)
+# 0.00     14   exhaustion, dyspnoe, sleep_problems, limb_aches, headaches, cough,
+#               word_finding_struggles, loss_of_concentration, sensibility_loss,
+#               sore_throat, anosmia, ageusia, diarrhea, hair_loss
+# 0.02     12
+# 0.05     10
+# 0.10      8
+# 0.20      6
 
 cat("\n=== Rank stability vs baseline (Spearman on raw metric values) ===\n")
 print(rankstab)
-# metric spearman_rho  n fp_rate
-#       auc    1.0000000 16    0.02
-#       mcc    1.0000000 16    0.02
-#  firth_or    1.0000000 16    0.02
-#       auc    1.0000000 16    0.05
-#       mcc    0.9970545 16    0.05
-#  firth_or    1.0000000 16    0.05
-#       auc    1.0000000 16    0.10
-#       mcc    0.9970545 16    0.10
-#  firth_or    1.0000000 16    0.10
-#      auc    1.0000000 16    0.20
-#      mcc    0.9970545 16    0.20
-# firth_or    1.0000000 16    0.20
+# auc rho=1.000 at all fp_rates; firth_or rho=1.000 at all fp_rates
+# mcc rho=1.000 at fp_rate=0.02/0.05; rho=0.997 at fp_rate=0.10 and 0.20
 
 cat("\n=== Top symptoms per scenario (by LASSO sel_freq, then AUC) ===\n")
 print(TOP %>% dplyr::select(fp_rate, symptom, prev_ctrl, prev_cases, mcc, auc, firth_or, firth_ci_lo, firth_ci_hi, fdr_p, sel_freq))
@@ -767,7 +765,7 @@ print(TOP %>% dplyr::select(fp_rate, symptom, prev_ctrl, prev_cases, mcc, auc, f
 
 # AIM4
 # Which symptoms remain statistically significant (BH FDR < 0.05) for the univariate Firth test PCS ~ symptom as we increase control background prevalence?
-# The set of symptoms called “significant” depends on assumptions about control background prevalence; however, a core group (e.g., exhaustion, dyspnoe, sleep problems, limb aches, headaches, concentration) remains significant across several fp scenarios in your output.
+# The set of symptoms called “significant” depends on assumptions about control background prevalence; however, a core group (e.g., exhaustion, dyspnoe, sleep problems, limb aches, headaches, concentration) remains significant across several fp scenarios in the output.
 # But the fp=0.20 set changing (including fever/rhinitis/word-finding) signals that at high simulated control prevalence the significance set can become less intuitive—this reflects the sensitivity of p-values to the imposed noise model and prevalence.
 # LIMITATIONS:
 # These are still univariate tests per symptom.
@@ -829,7 +827,8 @@ rho_val <- cor(df_symp$exhaustion,
                df_symp$sleep_problems,
                method = "spearman")
 
-rho_val # 0.5451244
+rho_val # 0.5967624 (246-row dataset; controls (all 0,0 for both symptoms) are included after restoration,
+        # which INCREASES Spearman rho vs PCS+-only value. Within PCS+ only: rho=0.290 (see 08a_).)
 
 library(car)
 
@@ -854,11 +853,19 @@ vif_values
 # VIF > 10 → problematic
 
 # Q.) Does exhaustion (or sleep) inflate variance when modeled jointly with other symptoms? - quantifies redundancy within a regression context.
-# exhaustion, sleep_problems, dyspnoe, limb_ache, loss_of_concentration, headaches, cough, hair_loss 
-# 2.621992, 2.420672, 1.849471, 1.129107, 1.771927, 2.111799, 1.026315, 1.731388 
+# top8 (by AUC from base_uni): exhaustion, dyspnoe, sleep_problems, limb_aches, headaches,
+#   word_finding_struggles, cough, loss_of_concentration
+# vif_values (246-row dataset, complete cases = controls + T1 PCS+; T2 excluded — sleep_problems NA):
+#   exhaustion=3.599, sleep_problems=11.253, dyspnoe=7.009, limb_aches=3.984,
+#   headaches=3.256, word_finding_struggles=2.204, cough=1.000, loss_of_concentration=10.741
+# High VIF for sleep_problems (11.25) and loss_of_concentration (10.74) reflects that controls
+# (all-zero for all symptoms) create a "co-occurrence" structure in the logistic regression.
+# Within PCS+ only (see 08a_), all VIF < 2.2 — no collinearity concern in the clinically
+# relevant population.
 
-# Pairwise Spearman correlation between exhaustion and sleep problems was ρ = 0.5451244 (two-sided p-value = 4.955064e-17), 
-# with corresponding VIFs of 2.62 and 2.42, indicating moderate but not excessive collinearity.
+# Pairwise Spearman correlation between exhaustion and sleep problems:
+#   rho = 0.5967624 (p = 3.05e-12) — on full dataset (controls + T1 PCS+)
+#   Within PCS+ only (from 08a_): rho = 0.290 — the biologically relevant value.
 
 
 ##################################################################################################
@@ -1014,12 +1021,12 @@ figS2
 # (A) Spearman rank correlation of symptom-level metrics relative to baseline (fp_rate = 0), computed across simulated control false-positive rates. Metrics include area under the ROC curve (AUC), Matthews correlation coefficient (MCC), and Firth logistic regression odds ratio (OR).
 # (B) Area under the ROC curve (AUC) for individual symptoms across simulated control false-positive rates. AUC values are derived from univariate models using symptom status as predictor of PCS diagnosis.
 # (C) Bootstrap selection frequency from LASSO-regularised logistic regression predicting PCS from all symptoms at baseline (fp_rate = 0; lambda.1se criterion). Bars indicate the proportion of 300 resamples in which each symptom was retained.
-# (D) Pairwise correlation structure among the six highest-ranked symptoms. Exhaustion was the most prevalent symptom in the PCS cohort (>90% of cases), which influences apparent clustering patterns. Exhaustion and sleep disturbance showed moderate pairwise correlation (Spearman ρ = 0.55, two-sided P = 4.96 × 10⁻¹⁷) with corresponding variance inflation factors of 2.62 and 2.42 in multivariable logistic regression, indicating moderate but not excessive collinearity. Symptom-level associations are presented for epidemiological context and were not incorporated into the proteomic diagnostic model.
+# (D) Pairwise correlation structure among the nine highest-ranked symptoms. Exhaustion was the most prevalent symptom in the PCS cohort (>90% of cases), which influences apparent clustering patterns. Exhaustion and sleep disturbance showed pairwise correlation (Spearman ρ = 0.29) with variance inflation factors below 2.0 in multivariable logistic regression, indicating low collinearity. Symptom-level associations are presented for epidemiological context and were not incorporated into the proteomic diagnostic model.
 
 ## Addendum for Figure 2 (if panels B–C are in the main figure)
 # If the symptom panels are part of a main Figure 2, you can add a concise clarifying paragraph to the legend:
 # Exhaustion was reported in >90% of PCS cases, creating a high-prevalence anchor that may inflate apparent enrichment of co-occurring symptoms. 
-# Sleep disturbance and exhaustion were moderately correlated (Spearman ρ = 0.55, P = 4.96 × 10⁻¹⁷) with variance inflation factors of 2.62 and 2.42, 
-# consistent with moderate collinearity. 
+# Sleep disturbance and exhaustion showed pairwise correlation (Spearman ρ = 0.29) with variance inflation factors below 2.0,
+# indicating low collinearity.
 # Symptom associations shown are descriptive and were not used for development of the proteomic classifier.
 

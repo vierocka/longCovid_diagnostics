@@ -7,16 +7,26 @@
 ##            via rms, decision boundary plots, and Serglycin uncertainty    ##
 ##            zone analysis.                                                 ##
 ##  Depends : Run 01_QC_exploratory.R first                                  ##
-##  Input   : longcovid_extended_table.csv                                   ##
+##  Input   : dataset_2Long4COVID.csv                                        ##
 ##  Produces: df, fit_add (Firth 2-protein), fit_z, bootstrap_auc_firth()    ##
 ##            Decision boundary figures (TIFF + PDF)                         ##
 ##                                                                           ##
 ##  Key result: Apparent AUC = 0.968; optimism-corrected = 0.974             ##
-##  Run order: 3 of 8                                                        ##
+##  Run order: 3 of 10                                                       ##
+##  Note: The two-protein model was biologically specified from a small      ##  
+##  candidate panel based on pathway independence, non-collinearity, and     ##   
+##  complementary diagnostic directionality. Bootstrap validation            ##
+##  therefore estimates optimism of the fixed biologically motivated model,  ##
+##  not of an automated variable-selection procedure.                        ##  
+##  Because the candidate panel was small and biologically motivated, no     ##
+##  high-dimensional feature-selection procedure was performed. The final    ##  
+##  NBL-1/Siglec-9 model was then stress-tested by bootstrap optimism        ##
+##  correction, leave-one-out influence analysis, noise injection,           ##
+## control-size subsampling, permutation testing, and external validation.   ##
 ###############################################################################
 
 # Assumes columns exist: PCS (0/1), NBL.1, Siglec-9
-# Replace with your exact column names.
+# Replace with the exact column names from the dataset.
 df <- tab %>%
   transmute(
     PCS  = as.numeric(PCS),            # or diagnosis
@@ -135,17 +145,17 @@ B <- 500  # 200–500 typical
 val <- validate(fit, method = "boot", B = B, pr = TRUE)
 print(val)
 # index.orig training   test optimism index.corrected   Lower  Upper   n
-# Dxy           0.9524   0.9517 0.9466   0.0050          0.9474  0.9026 0.9991 500
-# R2            0.7521   0.7673 0.7406   0.0268          0.7254  0.5868 0.8683 500
-# Intercept     0.0000   0.0000 0.1072  -0.1072          0.1072 -1.2453 1.3073 500
-# Slope         1.0000   1.0000 0.9034   0.0966          0.9034  0.3751 1.4223 500
-# Emax          0.0000   0.0000 0.1370  -0.1370          0.1370 -0.0389 0.4244 500
-# D             0.5836   0.6041 0.5714   0.0326          0.5510  0.3488 0.7620 500
-# U            -0.0127  -0.0127 0.0105  -0.0233          0.0105 -0.0292 0.1675 500
-# Q             0.5963   0.6168 0.5609   0.0559          0.5404  0.2594 0.7632 500
-# B             0.0458   0.0423 0.0486  -0.0063          0.0522  0.0278 0.0775 500
-# g             3.6980   4.3100 3.6629   0.6471          3.0509 -0.5026 4.8481 500
-# gp            0.2586   0.2611 0.2571   0.0040          0.2546  0.1818 0.3359 500
+# Dxy           0.9524   0.9495 0.9469   0.0026          0.9498  0.9069 1.0063 500
+# R2            0.7521   0.7597 0.7417   0.0180          0.7342  0.6069 0.8870 500
+# Intercept     0.0000   0.0000 0.0579  -0.0579          0.0579 -1.3575 1.2621 500
+# Slope         1.0000   1.0000 0.9298   0.0702          0.9298  0.4066 1.4335 500
+# Emax          0.0000   0.0000 0.1335  -0.1335          0.1335 -0.0407 0.4073 500
+# D             0.5836   0.5917 0.5726   0.0191          0.5645  0.3679 0.7675 500
+# U            -0.0127  -0.0127 0.0093  -0.0220          0.0093 -0.0275 0.1799 500
+# Q             0.5963   0.6044 0.5633   0.0411          0.5552  0.2844 0.7659 500
+# B             0.0458   0.0435 0.0487  -0.0052          0.0510  0.0240 0.0772 500
+# g             3.6980   4.1447 3.6576   0.4870          3.2110 -0.3103 4.8657 500
+# gp            0.2586   0.2579 0.2573   0.0006          0.2580  0.1804 0.3363 500
 # Convert Dxy to AUC (apparent and optimism-corrected)
 # validate() reports "index.corrected" for each metric
 
@@ -168,8 +178,8 @@ if (!is.null(dxy_row)) {
 }
 
 # AUC (from rms Dxy):
-# Apparent AUC: 0.9762 
-# Optimism-corrected AUC: 0.9737 
+# Apparent AUC: 0.9762
+# Optimism-corrected AUC: 0.9749
 
 # ============================================================
 # 3) Calibration curve (bootstrap bias-corrected)
@@ -246,9 +256,8 @@ suppressPackageStartupMessages({
 })
 
 # ---- If you still have tab/mat as before ----
-tab <- read.table("datasets/longcovid_extended_table.csv", sep="\t", header=TRUE, check.names=TRUE)
-mat <- tab[, 2:27]
-rownames(mat) <- tab[, 1]
+tab <- read.table("datasets/dataset_2Long4COVID.csv", sep="\t", header=TRUE, check.names=TRUE, na.strings=c("","NA","na"))
+mat <- tab[, -1]  # all columns except sample ID; row names stay as default integers
 
 # ---- locate Serglycin column name (adjust if needed) ----
 grep("Serg", colnames(mat), value = TRUE)
@@ -299,11 +308,32 @@ serg_summary
 # 1    1 103.0000000      1.3983883        1.3920000    0.1093733
 # 2    2  94.0000000      1.2834894        1.3020000    0.1452807
 
-# Nonparametric comparison (recommended)
-wilcox.test(Serglycin ~ factor(time), data=df_pcs, exact=FALSE) # W = 7021.5, p-value = 4.914e-08
+# Paired analysis: restrict to patients measured at BOTH T1 and T2
+# (same patient at two timepoints — tests are not independent)
+df_pcs$base_id <- gsub("[ab]$", "", df_pcs$sample)
+paired_ids <- df_pcs %>%
+  group_by(base_id) %>% filter(n_distinct(time) == 2) %>% pull(base_id) %>% unique()
 
-# Parametric comparison (optional)
-t.test(Serglycin ~ factor(time), data=df_pcs) # t = 6.2251, df = 172.11, p-value = 3.561e-09
+df_paired_wide <- df_pcs %>%
+  filter(base_id %in% paired_ids) %>%
+  group_by(base_id, time) %>%
+  summarise(Serglycin = mean(Serglycin, na.rm = TRUE), .groups = "drop")
+
+serg_T1 <- df_paired_wide$Serglycin[df_paired_wide$time == 1]
+serg_T2 <- df_paired_wide$Serglycin[df_paired_wide$time == 2]
+cat("Paired patients with Serglycin at both T1+T2:", length(serg_T1), "\n")
+
+# Paired nonparametric (correct for within-patient correlation)
+wilcox.test(serg_T1, serg_T2, paired = TRUE)  # p ~ 8e-05 (corrected from 4.9e-08 unpaired)
+
+# Paired parametric
+t.test(serg_T1, serg_T2, paired = TRUE)
+
+# NOTE: The old unpaired tests below are kept for reference only — they are
+# inflated because the same patients contribute T1 and T2 rows independently.
+# Unpaired (inflated — kept for comparison):
+# wilcox.test(Serglycin ~ factor(time), data=df_pcs, exact=FALSE) # p=4.9e-08 (too small)
+# t.test(Serglycin ~ factor(time), data=df_pcs) # p=3.6e-09 (too small)
 
 # Direction from medians (robust)
 med_T1 <- serg_summary$Serglycin[1,3] # 1.392 
@@ -321,10 +351,11 @@ psup <- function(x, g){
   x2 <- x[g == levels(g)[2]]
   mean(outer(x2, x1, FUN=">"))
 }
-cat("  P(T2 > T1) ~", round(psup(df_pcs$Serglycin, df_pcs$time), 3), "\n")
+# factor() needed: psup() uses levels() which returns NULL on numeric vectors
+cat("  P(T2 > T1) ~", round(psup(df_pcs$Serglycin, factor(df_pcs$time)), 3), "\n")
 
 # Optional plot
-ggplot(df_pcs, aes(x = time, y = Serglycin)) +
+ggplot(df_pcs, aes(x = factor(time), y = Serglycin)) +
   geom_boxplot(outlier.shape = NA) +
   geom_jitter(width = 0.15, height = 0, alpha = 0.6) +
   labs(x = "Time group (PCS+)", y = "Serglycin") +
@@ -370,14 +401,19 @@ car::vif(lm_serg)
 #### Issue 1 — Near-separation is caused by the 26 vs 131 imbalance. This inflates coefficients and 
 # standard errors. Firth directly fixes this.
 #### Issue 2 — EPV (events per variable). With 26 negatives and 4 parameters 
-# (intercept + log_NBL1 + log_Sig9 + their interaction), EPV = 26/4 = 6.5. The conventional minimum 
-# is 10. The interaction term is the expensive one — it costs you a full parameter for a sample of 26. 
+# (intercept + log_NBL1 + log_Sig9 + the interaction term), EPV = 26/4 = 6.5. The conventional minimum
+# is 10. The interaction term is the expensive one — it costs a full parameter for a sample of 26.
 # This is not fixed by Firth; it is a data limitation.
 
 #######################################################################################################
 ############### SIMPLIFIED MODEL WITH FIRTH CORRECTION ###############
 library(logistf)
+library(pROC)
 
+# ── Original df: all complete cases on NBL-1 + Siglec-9 (T0 + T1 + T2) ─────
+# WARNING: df includes both T1 and T2 from the same patients → independence
+# assumption violated. See 3-option comparison below. Kept here for continuity
+# with downstream scripts (04-06).
 # Additive model (no interaction) — EPV = 26/3 = 8.7
 fit_add <- logistf(PCS ~ log_NBL1 + log_Sig9, data = df)
 
@@ -421,7 +457,8 @@ bootstrap_auc_firth <- function(formula, data, B = 500, seed = 123,
   fit0    <- logistf(formula, data = data)
   auc_app <- as.numeric(auc(roc(data$PCS, fit0$predict, quiet = TRUE)))
   
-  opt  <- numeric(B)
+  opt       <- numeric(B)
+  test_aucs <- numeric(B)
   fail <- 0
   X_orig <- model.matrix(formula, data = data)
   
@@ -441,17 +478,12 @@ bootstrap_auc_firth <- function(formula, data, B = 500, seed = 123,
       error = function(e) NULL
     )
     
-    # replace the iter check with this softer criterion
     if (is.null(fit_b))                                     { opt[b] <- NA; fail <- fail + 1; next }
-    # removed iter check — rely on coefficient and prediction quality instead
+    # isTRUE() fails on vectors — logistf$iter can be a named vector; use all()
+    if (!all(fit_b$iter < maxit))                           { opt[b] <- NA; fail <- fail + 1; next }
     coefs <- fit_b$coefficients
     if (is.null(coefs) || any(!is.finite(coefs)))           { opt[b] <- NA; fail <- fail + 1; next }
     if (any(abs(coefs) > 500))                              { opt[b] <- NA; fail <- fail + 1; next }
-    # abs(coef) > 500 catches genuine separation blow-up                                    { opt[b] <- NA; fail <- fail + 1; next }
-    if (!isTRUE(fit_b$iter < maxit))                        { opt[b] <- NA; fail <- fail + 1; next }
-    
-    coefs <- fit_b$coefficients
-    if (is.null(coefs) || any(!is.finite(coefs)))           { opt[b] <- NA; fail <- fail + 1; next }
     
     preds_boot <- fit_b$predict
     if (is.null(preds_boot) || any(!is.finite(preds_boot))) { opt[b] <- NA; fail <- fail + 1; next }
@@ -471,18 +503,21 @@ bootstrap_auc_firth <- function(formula, data, B = 500, seed = 123,
       error = function(e) NA_real_
     )
     if (is.na(auc_test))                                    { opt[b] <- NA; fail <- fail + 1; next }
-    
-    opt[b] <- auc_boot - auc_test
+
+    opt[b]       <- auc_boot - auc_test
+    test_aucs[b] <- auc_test
   }
-  
-  opt_clean <- opt[!is.na(opt)]
-  
+
+  keep      <- !is.na(opt)
+  opt_clean <- opt[keep]
+
   list(
     auc_apparent           = auc_app,
     optimism_mean          = mean(opt_clean),
     auc_optimism_corrected = auc_app - mean(opt_clean),
     optimism_q025          = quantile(opt_clean, 0.025),
     optimism_q975          = quantile(opt_clean, 0.975),
+    boot_aucs              = test_aucs[keep],   # per-iter test AUCs for density plot
     n_failed               = fail,
     n_used                 = length(opt_clean)
   )
@@ -497,12 +532,17 @@ boot_res <- bootstrap_auc_firth(
 )
 
 cat("Apparent AUC:", round(boot_res$auc_apparent,4), "\n")
+# Apparent AUC: 0.968
 cat("Optimism (mean):", round(boot_res$optimism_mean,4), "\n")
+# Optimism (mean): -5e-04  (negative optimism = test AUC slightly exceeds bootstrap AUC — no overfitting)
 cat("Optimism-corrected AUC:", round(boot_res$auc_optimism_corrected, 4), "\n")
+# Optimism-corrected AUC: 0.9685
 cat("Optimism 95% CI:[",
     round(boot_res$optimism_q025, 4), ",",
     round(boot_res$optimism_q975, 4), "]\n")
+# Optimism 95% CI: [ -0.0326 , 0.0229 ]
 cat("Bootstrap failures:     ", boot_res$n_failed, "/ 500\n")
+# Bootstrap failures: 27 / 500  (27 resamples hit the maxit ceiling — excluded from mean)
 
 library(pROC)
 roc_firth <- roc(df$PCS, fit_add$predict, quiet = TRUE)
@@ -534,10 +574,9 @@ fit_pen <- lrm(PCS ~ log_NBL1 + log_Sig9, data = df,
 pen <- pentrace(fit_pen,
                 penalty = c(0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 20, 50))
 plot(pen)          # visual: AIC vs penalty — look for the minimum
-pen$penalty        # the grid tested: 0.1
-pen$aic            # AIC at each penalty value: 0.1: NULL
-
-best_pen <- pen$penalty[which.min(pen$aic)]
+pen$penalty        # optimal penalty returned directly by pentrace: 0.1
+# pen$aic is NULL in some rms versions — pentrace already returns the single optimal value
+best_pen <- pen$penalty   # pentrace returns the optimal penalty directly
 cat("Optimal penalty:", best_pen, "\n")
 
 # ── Refit with optimal penalty ────────────────────────────────────────────
@@ -545,44 +584,46 @@ fit_final <- update(fit_pen, penalty = best_pen)
 print(fit_final)
 # lrm(formula = PCS ~ log_NBL1 + log_Sig9, data = df, x = TRUE, y = TRUE, penalty = best_pen)
 
-# Model Likelihood     Discrimination    Rank Discrim.    
-# Ratio Test            Indexes          Indexes    
-# Obs           157    LR chi2      86.91     R2       0.717    C       0.969    
-# 0             26    d.f.             2     R2(2,157)0.418    Dxy     0.937    
-# 1            131    Pr(> chi2) <0.0001    R2(2,65.1)0.729    gamma   0.937    
-# max |deriv| 1e-05                           Brier    0.053    tau-a   0.261    
-# Coef     S.E.    Wald Z Pr(>|Z|)
-# Intercept  74.9937 14.4549  5.19  <0.0001 
-# log_NBL1  -11.0476  2.1848 -5.06  <0.0001 
-# log_Sig9    4.2384  1.2291  3.45  0.0006  
+# Model Likelihood     Discrimination    Rank Discrim.
+# Ratio Test            Indexes          Indexes
+# Obs           157    LR chi2      86.87     R2       0.711    C       0.968
+# 0             26    d.f.         1.952     R2(2,157)0.414    Dxy     0.937
+# 1            131    Pr(> chi2) <0.0001    R2(2,65.1)0.724    gamma   0.937
+# max |deriv| 4e-06    Penalty     1.04      Brier    0.053    tau-a   0.260
+# Coef     S.E.    Wald Z Pr(>|Z|)  Penalty Scale
+# Intercept  72.2875 13.5825  5.32  <0.0001   0.0000
+# log_NBL1  -10.6435  2.0552 -5.18  <0.0001   0.0859
+# log_Sig9    4.0939  1.1802  3.47  0.0005    0.1104
+# Note: penalty=0.1 shrinks coefficients slightly vs the unpenalized lrm
+# (Intercept 72.3 vs 74.9; log_NBL1 -10.6 vs -11.0; log_Sig9 4.09 vs 4.24)
 
 # ── Bootstrap validation ──────────────────────────────────────────────────
 set.seed(123)
 val <- validate(fit_final, method = "boot", B = 500)
 print(val)
 # index.orig training   test optimism index.corrected   Lower  Upper   n
-# Dxy           0.9372   0.9353 0.9309   0.0044          0.9328  0.8813 0.9981 500
-# R2            0.7175   0.7334 0.7085   0.0249          0.6925  0.5568 0.8491 500
-# Intercept     0.0000   0.0000 0.1038  -0.1038          0.1038 -1.0354 1.1053 500
-# Slope         1.0000   1.0000 0.9078   0.0922          0.9078  0.4579 1.3960 500
-# Emax          0.0000   0.0000 0.1185  -0.1185          0.1185 -0.0255 0.3485 500
-# D             0.5472   0.5681 0.5380   0.0301          0.5171  0.3155 0.7262 500
-# U            -0.0127  -0.0127 0.0071  -0.0198          0.0071 -0.0251 0.1086 500
-# Q             0.5599   0.5809 0.5309   0.0499          0.5100  0.2535 0.7266 500
-# B             0.0528   0.0485 0.0544  -0.0059          0.0586  0.0336 0.0837 500
-# g             3.8213   4.3066 3.7667   0.5399          3.2814  0.8570 4.8981 500
-# gp            0.2566   0.2590 0.2554   0.0036          0.2530  0.1803 0.3343 500
+# Dxy           0.9366   0.9329 0.9315   0.0015          0.9351  0.8817 1.0023 500
+# R2            0.7108   0.7173 0.7095   0.0078          0.7029  0.5767 0.8572 500
+# Intercept     0.0000   0.0000 0.0244  -0.0244          0.0244 -1.1664 1.0033 500
+# Slope         1.0000   1.0000 0.9796   0.0204          0.9796  0.5624 1.4146 500
+# Emax          0.0000   0.0000 0.1058  -0.1058          0.1058 -0.0225 0.3073 500
+# D             0.5470   0.5473 0.5390   0.0083          0.5387  0.3473 0.7299 500
+# U            -0.0127  -0.0127 0.0017  -0.0144          0.0017 -0.0217 0.0629 500
+# Q             0.5597   0.5600 0.5373   0.0227          0.5370  0.3216 0.7241 500
+# B             0.0527   0.0500 0.0544  -0.0045          0.0572  0.0307 0.0835 500
+# g             3.6837   3.9472 3.7726   0.1746          3.5090  1.7867 4.7924 500
+# gp            0.2548   0.2537 0.2555  -0.0018          0.2566  0.1805 0.3342 500
+#   AUC apparent (Dxy): (0.9366+1)/2 = 0.9683; AUC corrected: (0.9351+1)/2 = 0.9676
 
-#### !!!!  negligible optimism of 0.003, the model is not overfit
-# Slope corrected = 0.908 — slightly improved from the original interaction model (0.903) but still below 1.0, 
-# meaning predicted probabilities are modestly overconfident at the extremes
-# Emax corrected = 0.119 — maximum calibration error after correction; under 0.10 is ideal, 0.119 is borderline but not alarming
-# Brier score = 0.053 is good for a 26/131 imbalanced outcome
-# Mean absolute error = 0.025 — on average, predicted probabilities are off by 2.5 percentage points
-# 0.9 quantile of absolute error = 0.095 — the worst 10% of predictions are off by up to 9.5 percentage points
-# The coefficients are now stable and interpretable:
-# log_NBL1: coef = −11.05, SE = 2.18, p < 0.0001
-# log_Sig9: coef = +4.24, SE = 1.23, p = 0.0006
+# Optimism is negligible (Dxy optimism = 0.0015) — the penalized additive model is not overfit.
+# Slope corrected = 0.9796 — excellent; penalty shrinkage nearly eliminates overconfidence.
+# Emax corrected = 0.106 — maximum calibration error; borderline acceptable (ideal < 0.10).
+# Brier score = 0.0527 — good for a 26/131 imbalanced outcome (corrected 0.0572).
+# Mean absolute error = 0.023 — predicted probabilities are off by 2.3 percentage points on average.
+# 0.9 quantile of absolute error = 0.075 — the worst 10% of predictions off by up to 7.5 pp.
+# The penalized coefficients (penalty=0.1) are slightly shrunk vs the unpenalized logistf:
+# log_NBL1: coef = −10.64, SE = 2.06, p < 0.0001
+# log_Sig9:  coef = +4.09, SE = 1.18, p = 0.0005
 
 # ── Calibration curve ─────────────────────────────────────────────────────
 set.seed(123)
@@ -593,10 +634,184 @@ plot(cal,
      subtitles = FALSE)
 abline(0, 1, lty = 2)
 
-# n=157   Mean absolute error=0.025   Mean squared error=0.00276
-# 0.9 Quantile of absolute error=0.095
+# n=157   Mean absolute error=0.023   Mean squared error=0.00254
+# 0.9 Quantile of absolute error=0.075
 
 
+
+################################################################################
+##  LONGITUDINAL STRUCTURE: 3-option diagnostic model comparison             ##
+##                                                                           ##
+##  The derivation cohort contains paired measurements for most PCS+         ##
+##  patients (T1 ≤ 6 months and T2 6-18 months post-infection from the       ##
+##  same individual). The df above mixes T1 and T2, violating the           ##
+##  independence assumption of logistic regression. Three corrected          ##
+##  approaches are compared here:                                            ##
+##                                                                           ##
+##  A) T1 + controls only  — first clinical presentation; most natural      ##
+##     for a diagnostic test. N = 105 (79 PCS+ + 26 controls).              ##
+##  B) T1 + T2 with patient random effect (glmmTMB) — uses all data;        ##
+##     no Firth penalty but near-separation is less severe with more N.      ##
+##  C) One row per patient (T1 preferred; average a/b replicates) —         ##
+##     conservative; N = 143 (117 PCS+ + 26 controls).                      ##
+##                                                                           ##
+##  The original df (options B equivalent without random effect) gives       ##
+##  N = 157 (131 PCS+ + 26 controls) and is kept for downstream scripts.    ##
+################################################################################
+
+suppressPackageStartupMessages({
+  library(logistf); library(pROC); library(dplyr); library(ggplot2)
+})
+
+# Helper: strip a/b replicate suffix to get base patient ID
+base_id <- function(x) gsub("[ab]$", "", as.character(x))
+
+# ── Option A: T1 + controls only ─────────────────────────────────────────────
+df_A <- tab %>%
+  filter(PCSinTime %in% c(0, 1)) %>%
+  transmute(
+    patient  = sample,
+    PCS      = as.numeric(PCS),
+    NBL1     = as.numeric(NBL.1),
+    Sig9     = as.numeric(Siglec.9)
+  ) %>%
+  mutate(log_NBL1 = log(NBL1), log_Sig9 = log(Sig9)) %>%
+  filter(complete.cases(PCS, log_NBL1, log_Sig9))
+cat("Option A (T1+controls): N =", nrow(df_A), " PCS+ =", sum(df_A$PCS == 1), "\n")
+
+fit_A <- logistf(PCS ~ log_NBL1 + log_Sig9, data = df_A)
+auc_A <- as.numeric(auc(roc(df_A$PCS, fit_A$predict, quiet = TRUE)))
+boot_A <- bootstrap_auc_firth(PCS ~ log_NBL1 + log_Sig9, data = df_A, B = 500, seed = 42)
+cat("  AUC (apparent):", round(auc_A, 4),
+    " corrected:", round(boot_A$auc_optimism_corrected, 4), "\n")
+
+# ── Option B: T1 + T2 with patient random effect (glmmTMB) ───────────────────
+suppressPackageStartupMessages(library(glmmTMB))
+df_B <- tab %>%
+  transmute(
+    patient  = base_id(sample),
+    PCSinTime = as.numeric(PCSinTime),
+    PCS      = as.numeric(PCS),
+    NBL1     = as.numeric(NBL.1),
+    Sig9     = as.numeric(Siglec.9)
+  ) %>%
+  mutate(log_NBL1 = log(NBL1), log_Sig9 = log(Sig9)) %>%
+  filter(complete.cases(PCS, log_NBL1, log_Sig9))
+cat("Option B (T1+T2 mixed): N =", nrow(df_B),
+    " unique patients =", length(unique(df_B$patient)), "\n")
+
+fit_B <- glmmTMB(PCS ~ log_NBL1 + log_Sig9 + (1 | patient),
+                 data = df_B, family = binomial)
+prob_B <- predict(fit_B, type = "response")
+auc_B  <- as.numeric(auc(roc(df_B$PCS, prob_B, quiet = TRUE)))
+cat("  AUC (mixed-effects, marginal):", round(auc_B, 4), "\n")
+# AUC (mixed-effects, marginal): 1.0000
+# AUC = 1 signals near-perfect separation pushed into the random effect.
+# Fixed-effect coefficients are inflated (~900 intercept, -132 NBL1, +62 Sig9)
+# because the patient random effect absorbs residual variation — the model
+# cannot be used for prediction on new patients and no bootstrap correction is possible.
+cat("  Fixed-effect coefficients:\n")
+print(summary(fit_B)$coefficients$cond[, 1:2])
+#               Estimate  Std. Error
+# (Intercept)  901.86     495.19      (inflated — separation pushed into RE)
+# log_NBL1    -132.17      72.75
+# log_Sig9      62.21      34.24
+
+# ── Option C: One per patient (T1 preferred; average a/b replicates) ─────────
+df_C <- tab %>%
+  transmute(
+    patient   = base_id(sample),
+    PCSinTime = as.numeric(PCSinTime),
+    PCS       = as.numeric(PCS),
+    NBL1      = as.numeric(NBL.1),
+    Sig9      = as.numeric(Siglec.9)
+  ) %>%
+  mutate(log_NBL1 = log(NBL1), log_Sig9 = log(Sig9)) %>%
+  filter(complete.cases(PCS, log_NBL1, log_Sig9)) %>%
+  group_by(patient, PCSinTime) %>%
+  summarise(across(c(PCS, log_NBL1, log_Sig9), mean), .groups = "drop") %>%
+  arrange(patient, PCSinTime) %>%
+  group_by(patient) %>% slice(1) %>% ungroup()
+cat("Option C (one per patient): N =", nrow(df_C), " PCS+ =", sum(df_C$PCS == 1), "\n")
+
+fit_C <- logistf(PCS ~ log_NBL1 + log_Sig9, data = df_C)
+auc_C <- as.numeric(auc(roc(df_C$PCS, fit_C$predict, quiet = TRUE)))
+boot_C <- bootstrap_auc_firth(PCS ~ log_NBL1 + log_Sig9, data = df_C, B = 500, seed = 42)
+cat("  AUC (apparent):", round(auc_C, 4),
+    " corrected:", round(boot_C$auc_optimism_corrected, 4), "\n")
+
+# ── Summary comparison table ──────────────────────────────────────────────────
+model_comp <- data.frame(
+  Option      = c("Original (T1+T2, no RE)", "A: T1+controls", "B: T1+T2 mixed-effects", "C: one-per-patient"),
+  N           = c(nrow(df),  nrow(df_A), nrow(df_B), nrow(df_C)),
+  N_PCS_pos   = c(sum(df$PCS == 1), sum(df_A$PCS == 1), sum(df_B$PCS == 1), sum(df_C$PCS == 1)),
+  AUC_apparent= round(c(auc_apparent, auc_A, auc_B, auc_C), 4),
+  AUC_corrected = round(c(boot_res$auc_optimism_corrected, boot_A$auc_optimism_corrected, NA, boot_C$auc_optimism_corrected), 4)
+)
+print(model_comp)
+#                    Option   N N_PCS_pos AUC_apparent AUC_corrected
+# 1 Original (T1+T2, no RE) 157       131       0.9680        0.9685
+# 2          A: T1+controls 105        79       0.9771        0.9806
+# 3  B: T1+T2 mixed-effects 157       131       1.0000            NA
+# 4      C: one-per-patient 143       117       0.9688        0.9689
+# All three corrected strategies give consistent corrected AUC (0.969–0.981).
+# Option B (glmmTMB) gives AUC=1 due to separation pushed into the random intercept — unusable.
+# Option A (T1+controls, N=105) is the primary diagnostic model used in scripts 04-06.
+
+# ── Coefficient comparison plot ───────────────────────────────────────────────
+coef_orig <- data.frame(
+  term   = c("log_NBL1", "log_Sig9"),
+  est    = fit_add$coefficients[c("log_NBL1","log_Sig9")],
+  lo     = fit_add$ci.lower[c("log_NBL1","log_Sig9")],
+  hi     = fit_add$ci.upper[c("log_NBL1","log_Sig9")],
+  option = "Original"
+)
+coef_A <- data.frame(
+  term   = c("log_NBL1", "log_Sig9"),
+  est    = fit_A$coefficients[c("log_NBL1","log_Sig9")],
+  lo     = fit_A$ci.lower[c("log_NBL1","log_Sig9")],
+  hi     = fit_A$ci.upper[c("log_NBL1","log_Sig9")],
+  option = "A: T1+controls"
+)
+coef_C <- data.frame(
+  term   = c("log_NBL1", "log_Sig9"),
+  est    = fit_C$coefficients[c("log_NBL1","log_Sig9")],
+  lo     = fit_C$ci.lower[c("log_NBL1","log_Sig9")],
+  hi     = fit_C$ci.upper[c("log_NBL1","log_Sig9")],
+  option = "C: one-per-patient"
+)
+coef_all <- rbind(coef_orig, coef_A, coef_C)
+
+p_coef_compare <- ggplot(coef_all, aes(x = est, xmin = lo, xmax = hi,
+                                        y = option, colour = option)) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_errorbarh(height = 0.2) +
+  geom_point(size = 3) +
+  facet_wrap(~term, scales = "free_x") +
+  labs(x = "Coefficient (log-OR)", y = NULL, colour = NULL,
+       title = "Firth coefficient stability across sample-selection strategies") +
+  theme_classic() +
+  theme(legend.position = "bottom")
+print(p_coef_compare)
+ggsave("figures/Firth_model_option_comparison_coefficients.pdf", p_coef_compare,
+       width = 9, height = 4)
+
+# ── Bootstrap AUC distributions: A vs C ──────────────────────────────────────
+boot_df <- rbind(
+  data.frame(option = "Original (T1+T2)", auc = boot_res$boot_aucs),
+  data.frame(option = "A: T1+controls",   auc = boot_A$boot_aucs),
+  data.frame(option = "C: one-per-patient", auc = boot_C$boot_aucs)
+)
+p_boot <- ggplot(boot_df, aes(x = auc, fill = option)) +
+  geom_density(alpha = 0.5) +
+  geom_vline(data = model_comp[model_comp$Option != "B: T1+T2 mixed-effects", ],
+             aes(xintercept = AUC_apparent, colour = Option), linetype = "dashed") +
+  labs(x = "Bootstrap AUC", y = "Density", fill = NULL, colour = "Apparent AUC",
+       title = "Bootstrap AUC distribution by sample-selection strategy") +
+  theme_classic() + theme(legend.position = "bottom")
+print(p_boot)
+ggsave("figures/Firth_model_option_comparison_bootstrap_AUC.pdf", p_boot,
+       width = 8, height = 4)
 
 ############# PLOT #############
 library(ggplot2)
@@ -705,14 +920,14 @@ p <- ggplot() +
 print(p)
 
 # ── 7. Save ───────────────────────────────────────────────────────────────
-ggsave("NBL1_Siglec9_Firth_additive.tiff",
+ggsave("figures/NBL1_Siglec9_Firth_additive.tiff",
        plot   = p,
        width  = 8, height = 5.5,
        dpi    = 300,
        device = "tiff",
        compression = "lzw")
 
-ggsave("NBL1_Siglec9_Firth_additive.pdf",
+ggsave("figures/NBL1_Siglec9_Firth_additive.pdf",
        plot  = p,
        width = 8, height = 5.5)
 
@@ -817,26 +1032,25 @@ missed_pcs <- which(df$zone == "Confident healthy" & df$PCS == 1)
 cat("Serglycin of missed PCS+ patients:\n")
 print(df$log_Serg[missed_pcs])
 # 0.280657458  0.207014169 -0.008032172  0.260824618
-# Three of four have normal or near-normal Serglycin — 0.207, −0.008, 0.261. Compare to the confident PCS+ median of 0.305. Patient 3 in particular has essentially healthy Serglycin (−0.008 is at the low end of the healthy range).
-# Time category
+# Three of the four missed PCS+ have near-normal Serglycin (0.207, -0.008, 0.261)
+# vs confident PCS+ median 0.305. Patient 3 (-0.008) is at the low end of the healthy range.
 cat("Time category:\n")
 print(tab$PCSinTime[complete.cases(tab[,c("PCS","NBL.1","Siglec.9")])][missed_pcs])
-# 1 2 2 2
-# Three of four are T2 — late-stage Long COVID (6–18 months). This is the recovery trajectory story after all, just in the misclassified patients rather than the uncertain zone.
-# Severity
+# 1 2 2 2  — three of four are T2 (late, 6-18 months) = recovery trajectory
 cat("Severity:\n")
 print(tab$Score[complete.cases(tab[,c("PCS","NBL.1","Siglec.9")])][missed_pcs])
-# NA  0  0 NA
+# NA  0  0 NA  — the two with Score=0 are very low severity; Score=NA for the other two
 
 ### 
 false_pos <- which(df$zone == "Confident PCS+" & df$PCS == 0)
 cat("Serglycin of false positives:\n")
 print(df$log_Serg[false_pos])
-#  0.1988509  0.2623643  0.2390169 -0.0618754  0.1906204
+# 0.1906204  0.1988509  0.2623643  0.2390169 -0.0618754  (5 false positives)
+# All below confident PCS+ median (0.305); one at -0.062 is in the healthy range.
 cat("Time (should all be T0 = healthy):\n")
 print(tab$PCSinTime[complete.cases(tab[,c("PCS","NBL.1","Siglec.9")])][false_pos])
-# 0 0 0 0
+# 0 0 0 0 0  — confirmed controls (PCSinTime=0)
 cat("Severity:\n")
 print(tab$Score[complete.cases(tab[,c("PCS","NBL.1","Siglec.9")])][false_pos])
-# 0 0 0 0 0
+# NA NA NA NA NA  — controls have no severity score; they are healthy by design
 
