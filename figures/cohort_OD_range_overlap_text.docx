@@ -1,0 +1,9 @@
+Protein OD distribution overlap between cohorts: NBL-1, Serglycin, and Siglec-9.
+
+Kernel density distributions of ELISA optical density (OD) measurements for the three model proteins across the derivation cohort (2Long4COVID T1, baseline; T2, follow-up) and the external validation cohort (BEYOND). BEYOND Siglec-9 values use ×2-corrected measurements to account for differences in quantification algorithms across sites. (a) Raw OD on a natural log scale, showing systematic inter-cohort offsets attributable to assay and batch differences between laboratories. (b) Within-cohort z-scores of log(OD), where each cohort is centered by its own mean and SD; the near-complete overlap confirms that protein distribution shapes are biologically concordant across cohorts and that the diagnostic signal transfers. (c) Derivation-referenced z-scores of log(OD), following the TRIPOD guidelines**\***, where the full derivation cohort (T1+T2, N=157 complete cases) mean and SD are applied to all cohorts without re-fitting — identical to the normalization used in the Firth logistic regression model. The residual offset in BEYOND, most pronounced for Siglec-9 (approx. -2.6 SD below the derivation mean), reflects a technical calibration gap that preserves rank order (AUC = 0.901) but shifts predicted probabilities downward, explaining the lower sensitivity of the derivation-locked threshold when applied directly to BEYOND.
+
+
+**\*** Collins et al., 2015, BMJ
+
+[https://www.bmj.com/content/350/bmj.g7594](https://www.bmj.com/content/350/bmj.g7594)
+

@@ -10,7 +10,7 @@
 ##  Key questions:                                                           ##
 ##    1. Within 2Long4COVID: do proteins change from T1 to T2 (paired)?     ##
 ##    2. Between cohorts: do raw OD values differ (cohort / batch effects)?  ##
-##    3. After z-scaling to T1 mean/SD: does the offset disappear?          ##
+##    3. After z-scaling to full derivation (T1+T2) mean/SD: offset gone?   ##
 ##    4. Siglec-9 ×2 correction in BEYOND cohort: what is its magnitude?    ##
 ##    5. Protein OD range overlap between cohorts (density plots).          ##
 ##                                                                           ##
@@ -23,10 +23,10 @@
 ##    do NOT represent biological differences per se.                        ##
 ##                                                                           ##
 ##  Z-scaling rationale (no-leakage normalisation):                          ##
-##    The derivation T1 (PCSinTime == 1) mean and SD define the reference:  ##
-##      z = (x − μ_T1) / σ_T1                                               ##
-##    These SAME parameters are applied to T2 and to BEYOND — no data       ##
-##    from the validation cohort informs the scaling.  Z-scaling removes     ##
+##    The full derivation cohort (2Long4COVID T1+T2) mean and SD define      ##
+##    the reference: z = (x - mu_deriv) / sigma_deriv                       ##
+##    These SAME parameters are applied to BEYOND — no data from the         ##
+##    validation cohort informs the scaling.  Z-scaling removes     ##
 ##    the systematic mean offset (location effect), but a residual offset    ##
 ##    may persist if scale differences or non-linear batch effects exist.    ##
 ##    After z-scaling, Wilcoxon tests show whether any residual inter-batch  ##
@@ -153,36 +153,41 @@ ggsave("figures/T1_vs_T2_paired_change.pdf",  p_paired, width = 12, height = 6)
 ggsave("figures/T1_vs_T2_paired_change.tiff", p_paired, width = 12, height = 6, dpi = 300)
 
 
-# ── 2. Z-scaling: standardise to T1 derivation cohort mean/SD ─────────────────
+# ── 2. Z-scaling: standardise to full derivation cohort mean/SD ───────────────
 # All downstream between-cohort comparisons use z-scores.
-# Reference: 2Long4COVID T1 (PCSinTime == 1), which is the derivation set.
-# The same mu and sd are applied to T2 and to BEYOND — no data leakage.
-
-lc_T1 <- lc %>% filter(PCSinTime == 1)
+# Reference: full 2Long4COVID derivation cohort (all complete cases, T1+T2).
+# The same mu and sd are applied to BEYOND — no data leakage.
+#
+# IMPORTANT: z-scoring is applied to log(OD), not raw OD, consistent with
+# 04_validation.R where models are fit on log(OD) and z-scoring uses:
+#   mean_NBL1 <- mean(df$log_NBL1)   # df = all complete cases, T1+T2, N=157
+#   df$log_NBL1_z <- (df$log_NBL1 - mean_NBL1) / sd_NBL1
+# 04_validation.R uses the full derivation set (NOT T1 only): verified parameters
+#   log_NBL1: mean=6.2884, sd=0.2717; log_Sig9: mean=-0.4289, sd=0.3493
 
 z_params <- sapply(proteins_lc, function(p) {
-  x <- lc_T1[[p]]
+  x <- log(lc[[p]])
   c(mu = mean(x, na.rm = TRUE), sd = sd(x, na.rm = TRUE))
 })
-z_params   # inspect reference parameters
+z_params   # inspect reference parameters (log-scale mean and SD)
 
-# Apply z-scoring to 2Long4COVID (all timepoints)
+# Apply z-scoring to log(OD) for 2Long4COVID (all timepoints)
 lc_z <- lc
 for (ii in seq_along(proteins_lc)) {
   p <- proteins_lc[ii]
-  lc_z[[paste0(p, "_z")]] <- (lc[[p]] - z_params["mu", p]) / z_params["sd", p]
+  lc_z[[paste0(p, "_z")]] <- (log(lc[[p]]) - z_params["mu", p]) / z_params["sd", p]
 }
 
-# Apply same z-scoring to BEYOND (using T1 mu/sd, matching protein order)
+# Apply same z-scoring to BEYOND (using full derivation log-scale mu/sd)
 # Siglec-9_corrected in BEYOND maps to Siglec.9 in 2Long4COVID
 # BEYOND only contains NBL-1, Serglycin, Siglec-9_corrected (3 of 7 proteins); skip missing.
 bey_z <- bey
 for (ii in seq_along(proteins_lc)) {
-  p_lc  <- proteins_lc[ii]      # reference parameter key (from T1)
+  p_lc  <- proteins_lc[ii]      # reference parameter key
   p_bey <- proteins_bey[ii]     # column name in BEYOND CSV
   if (!is.null(bey[[p_bey]]) && length(bey[[p_bey]]) > 0) {
     bey_z[[paste0(p_lc, "_z")]] <-
-      (bey[[p_bey]] - z_params["mu", p_lc]) / z_params["sd", p_lc]
+      (log(bey[[p_bey]]) - z_params["mu", p_lc]) / z_params["sd", p_lc]
   }
 }
 
@@ -273,8 +278,8 @@ p_z <- ggplot(all_z_long, aes(x = cohort, y = z, fill = cohort)) +
                                 "2Long4COVID T2" = "#92C5DE",
                                 "BEYOND"         = "#D6604D")) +
   labs(title = "Z-scaled proteins: inter-cohort comparison",
-       subtitle = "Standardised to 2Long4COVID T1 mean/SD. Dashed line = T1 mean.",
-       x = NULL, y = "Z-score", fill = "Cohort") +
+       subtitle = "Z-scored in log(OD) space using full derivation cohort (T1+T2) mean/SD (matches 04_validation.R). Dashed line = z = 0.",
+       x = NULL, y = "Z-score of log(OD)", fill = "Cohort") +
   theme_bw(base_size = 10) +
   theme(axis.text.x = element_blank(), axis.ticks.x = element_blank())
 
@@ -283,10 +288,126 @@ ggsave("figures/cohort_zscaled_boxplots.tiff", p_z, width = 13, height = 7, dpi 
 
 
 # ── 4. OD range overlap — density curves per cohort ───────────────────────────
-# Shows the extent of technical systematic offsets between measurement batches.
-# If distributions overlap well after z-scaling, the offset is purely additive.
+# Focus: NBL-1, Serglycin, Siglec-9 (the 3 proteins present in both cohorts
+# and informative for the diagnostic/severity model).
+# Three panels:
+#   (a) raw log(OD)          — shows inter-cohort batch offset
+#   (b) log(z-scaled), classic  — within-cohort z-score of log(OD); each cohort
+#       centred at 0 by its own mean/SD → maximum possible overlap
+#   (c) log(z-scaled), derivation ref — z-score of log(OD) using full derivation
+#       (T1+T2) mean/SD (no-leakage; matches 04_validation.R); residual offset reveals batch effect
 
-p_dens_raw <- ggplot(all_raw_long, aes(x = log(OD + 1e-6), fill = cohort, colour = cohort)) +
+proteins_3    <- c("NBL-1", "Serglycin", "Siglec-9")
+col_vals      <- c("2Long4COVID T1" = "#2166AC",
+                   "2Long4COVID T2" = "#92C5DE",
+                   "BEYOND"         = "#D6604D")
+
+raw_3 <- all_raw_long %>% filter(protein %in% proteins_3)
+
+# Panel (a) — raw log(OD)
+p_dens_raw <- ggplot(raw_3, aes(x = log(OD), fill = cohort, colour = cohort)) +
+  geom_density(alpha = 0.3) +
+  facet_wrap(~protein, scales = "free", nrow = 1) +
+  scale_fill_manual(values = col_vals) +
+  scale_colour_manual(values = col_vals) +
+  labs(title = "Protein OD distribution overlap: raw (log scale)",
+       subtitle = "Natural log; consistent with log(OD) used in all regression models.",
+       x = "log(OD)", y = "Density", fill = "Cohort", colour = "Cohort") +
+  theme_bw(base_size = 11)
+
+# Panel (b) — classic within-cohort z-score of log(OD)
+# Each cohort normalised by its own log(OD) mean and SD, so all cohorts are
+# centred at 0 by construction. Shows the maximum achievable overlap.
+z_classic <- raw_3 %>%
+  group_by(protein, cohort) %>%
+  mutate(z = (log(OD) - mean(log(OD), na.rm = TRUE)) / sd(log(OD), na.rm = TRUE)) %>%
+  ungroup()
+
+p_dens_z_classic <- ggplot(z_classic, aes(x = z, fill = cohort, colour = cohort)) +
+  geom_density(alpha = 0.3) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
+  facet_wrap(~protein, scales = "free_y", nrow = 1) +
+  scale_fill_manual(values = col_vals) +
+  scale_colour_manual(values = col_vals) +
+  labs(title = "Protein OD distribution overlap: log(z-scaled)",
+       subtitle = "Classic z-scaling: each cohort centred by its own log(OD) mean/SD. Dashed line = z = 0.",
+       x = "Z-score of log(OD)", y = "Density", fill = "Cohort", colour = "Cohort") +
+  theme_bw(base_size = 11)
+
+# Panel (c) — full-derivation z-score of log(OD), matching 04_validation.R.
+# Reuses z_params from section 2 (full lc, na.rm=TRUE) for consistency with
+# cohort_zscaled_boxplots. 04_validation.R uses all derivation rows (T1+T2), not T1 only.
+# Lookup table: protein label -> column index in z_params
+z_params_lookup <- setNames(
+  list("NBL.1", "Serglycin", "Siglec.9"),
+  c("NBL-1",   "Serglycin", "Siglec-9")
+)
+
+z_model_3 <- raw_3 %>%
+  group_by(protein) %>%
+  mutate(z = (log(OD) - z_params["mu", z_params_lookup[[protein[1]]]]) /
+               z_params["sd", z_params_lookup[[protein[1]]]]) %>%
+  ungroup() %>%
+  mutate(protein = factor(protein, levels = proteins_3))
+
+p_dens_z_T1 <- ggplot(z_model_3, aes(x = z, fill = cohort, colour = cohort)) +
+  geom_density(alpha = 0.3) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
+  facet_wrap(~protein, scales = "free_y", nrow = 1) +
+  scale_fill_manual(values = col_vals) +
+  scale_colour_manual(values = col_vals) +
+  labs(title = "Protein OD distribution overlap: log(z-scaled)",
+       subtitle = "Z-scored in log(OD) space using full derivation cohort (T1+T2) mean/SD (matches 04_validation.R). Dashed line = z = 0.",
+       x = "Z-score of log(OD)", y = "Density", fill = "Cohort", colour = "Cohort") +
+  theme_bw(base_size = 11)
+
+p_dens_combined <- p_dens_raw / p_dens_z_classic / p_dens_z_T1 +
+  plot_annotation(title = "OD range and distribution overlap: NBL-1, Serglycin, Siglec-9")
+
+ggsave("figures/cohort_OD_range_overlap.pdf",
+       p_dens_combined, width = 10, height = 14)
+ggsave("figures/cohort_OD_range_overlap.tiff",
+       p_dens_combined, width = 10, height = 14, dpi = 300)
+
+# Version 0 (original): z-scored on raw OD — appended below current panels
+# Recovered from first committed version of this script (commit ed90061).
+# The original z-params were computed from raw (not log) T1 OD values, which
+# produces extreme z-scores for skewed proteins (e.g. CCL7 z ~ 254) and is
+# inconsistent with 04_validation.R.  Retained here for comparison.
+lc_T1 <- lc %>% filter(PCSinTime == 1)
+z_params_orig <- sapply(proteins_lc, function(p) {
+  x <- lc_T1[[p]]
+  c(mu = mean(x, na.rm = TRUE), sd = sd(x, na.rm = TRUE))
+})
+
+lc_z_orig <- lc
+for (ii in seq_along(proteins_lc)) {
+  p <- proteins_lc[ii]
+  lc_z_orig[[paste0(p, "_z")]] <- (lc[[p]] - z_params_orig["mu", p]) / z_params_orig["sd", p]
+}
+bey_z_orig <- bey
+for (ii in seq_along(proteins_lc)) {
+  p_lc <- proteins_lc[ii]; p_bey <- proteins_bey[ii]
+  if (!is.null(bey[[p_bey]]) && length(bey[[p_bey]]) > 0)
+    bey_z_orig[[paste0(p_lc, "_z")]] <-
+      (bey[[p_bey]] - z_params_orig["mu", p_lc]) / z_params_orig["sd", p_lc]
+}
+z_cols_bey_orig <- z_cols_lc[z_cols_lc %in% colnames(bey_z_orig)]
+
+lc_T1_z_orig <- lc_z_orig %>% filter(PCSinTime == 1) %>% dplyr::select(all_of(z_cols_lc)) %>%
+  pivot_longer(everything(), names_to = "z_col", values_to = "z") %>%
+  mutate(cohort = "2Long4COVID T1", protein = protein_labels[match(sub("_z$", "", z_col), proteins_lc)])
+lc_T2_z_orig <- lc_z_orig %>% filter(PCSinTime == 2) %>% dplyr::select(all_of(z_cols_lc)) %>%
+  pivot_longer(everything(), names_to = "z_col", values_to = "z") %>%
+  mutate(cohort = "2Long4COVID T2", protein = protein_labels[match(sub("_z$", "", z_col), proteins_lc)])
+bey_z_orig_long <- bey_z_orig %>% dplyr::select(all_of(z_cols_bey_orig)) %>%
+  pivot_longer(everything(), names_to = "z_col", values_to = "z") %>%
+  mutate(cohort = "BEYOND", protein = protein_labels[match(sub("_z$", "", z_col), proteins_lc)])
+all_z_orig_long <- bind_rows(lc_T1_z_orig, lc_T2_z_orig, bey_z_orig_long) %>%
+  filter(!is.na(z)) %>%
+  mutate(cohort = factor(cohort, levels = c("2Long4COVID T1", "2Long4COVID T2", "BEYOND")))
+
+p_dens_raw_orig <- ggplot(all_raw_long, aes(x = log(OD + 1e-6), fill = cohort, colour = cohort)) +
   geom_density(alpha = 0.3) +
   facet_wrap(~protein, scales = "free", nrow = 2) +
   scale_fill_manual(values   = c("2Long4COVID T1" = "#2166AC",
@@ -295,11 +416,11 @@ p_dens_raw <- ggplot(all_raw_long, aes(x = log(OD + 1e-6), fill = cohort, colour
   scale_colour_manual(values = c("2Long4COVID T1" = "#2166AC",
                                   "2Long4COVID T2" = "#92C5DE",
                                   "BEYOND"         = "#D6604D")) +
-  labs(title = "Protein OD distribution overlap: raw (log scale)",
+  labs(title = "Protein OD distribution overlap: raw (log scale) [original]",
        x = "log(OD)", y = "Density", fill = "Cohort", colour = "Cohort") +
   theme_bw(base_size = 10)
 
-p_dens_z <- ggplot(all_z_long, aes(x = z, fill = cohort, colour = cohort)) +
+p_dens_z_orig <- ggplot(all_z_orig_long, aes(x = z, fill = cohort, colour = cohort)) +
   geom_density(alpha = 0.3) +
   geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
   facet_wrap(~protein, scales = "free_y", nrow = 2) +
@@ -309,18 +430,56 @@ p_dens_z <- ggplot(all_z_long, aes(x = z, fill = cohort, colour = cohort)) +
   scale_colour_manual(values = c("2Long4COVID T1" = "#2166AC",
                                   "2Long4COVID T2" = "#92C5DE",
                                   "BEYOND"         = "#D6604D")) +
-  labs(title = "Protein OD distribution overlap: z-scaled",
-       subtitle = "After z-scaling to T1 reference, systematic shifts should vanish.",
-       x = "Z-score", y = "Density", fill = "Cohort", colour = "Cohort") +
+  labs(title = "Protein OD distribution overlap: z-scaled (original — raw OD z-scored)",
+       subtitle = "Original version: z-scored on raw OD, not log(OD). CCL7 z-scores reach ~254.",
+       x = "Z-score of raw OD", y = "Density", fill = "Cohort", colour = "Cohort") +
   theme_bw(base_size = 10)
 
-p_dens_combined <- p_dens_raw / p_dens_z +
+p_dens_all <- p_dens_raw / p_dens_z_T1 / p_dens_raw_orig / p_dens_z_orig +
+  plot_annotation(title = "OD range overlap: corrected (top two) vs original raw-OD z-scoring (bottom two)")
+
+# Saved to a separate file — does NOT overwrite the main 3-panel figure.
+ggsave("figures/cohort_OD_range_overlap_v0comparison.pdf",
+       p_dens_all, width = 14, height = 24)
+ggsave("figures/cohort_OD_range_overlap_v0comparison.tiff",
+       p_dens_all, width = 14, height = 24, dpi = 300)
+
+# Version 2: linear scale (no log transformation)
+p_dens_raw_lin <- ggplot(all_raw_long, aes(x = OD, fill = cohort, colour = cohort)) +
+  geom_density(alpha = 0.3) +
+  facet_wrap(~protein, scales = "free", nrow = 2) +
+  scale_fill_manual(values   = c("2Long4COVID T1" = "#2166AC",
+                                  "2Long4COVID T2" = "#92C5DE",
+                                  "BEYOND"         = "#D6604D")) +
+  scale_colour_manual(values = c("2Long4COVID T1" = "#2166AC",
+                                  "2Long4COVID T2" = "#92C5DE",
+                                  "BEYOND"         = "#D6604D")) +
+  labs(title = "Protein OD distribution overlap: raw (linear scale)",
+       x = "OD", y = "Density", fill = "Cohort", colour = "Cohort") +
+  theme_bw(base_size = 10)
+
+p_dens_z_lin <- ggplot(all_z_long, aes(x = z, fill = cohort, colour = cohort)) +
+  geom_density(alpha = 0.3) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
+  facet_wrap(~protein, scales = "free", nrow = 2) +
+  scale_fill_manual(values   = c("2Long4COVID T1" = "#2166AC",
+                                  "2Long4COVID T2" = "#92C5DE",
+                                  "BEYOND"         = "#D6604D")) +
+  scale_colour_manual(values = c("2Long4COVID T1" = "#2166AC",
+                                  "2Long4COVID T2" = "#92C5DE",
+                                  "BEYOND"         = "#D6604D")) +
+  labs(title = "Protein OD distribution overlap: z-scaled (linear scale)",
+       subtitle = "Z-scored in log(OD) space using full derivation cohort (T1+T2) mean/SD (matches 04_validation.R). Dashed line = z = 0.",
+       x = "Z-score of log(OD)", y = "Density", fill = "Cohort", colour = "Cohort") +
+  theme_bw(base_size = 10)
+
+p_dens_combined_lin <- p_dens_raw_lin / p_dens_z_lin +
   plot_annotation(title = "OD range and distribution overlap before and after z-scaling")
 
-ggsave("figures/cohort_OD_range_overlap.pdf",
-       p_dens_combined, width = 14, height = 12)
-ggsave("figures/cohort_OD_range_overlap.tiff",
-       p_dens_combined, width = 14, height = 12, dpi = 300)
+ggsave("figures/cohort_OD_range_overlap_nolog.pdf",
+       p_dens_combined_lin, width = 14, height = 12)
+ggsave("figures/cohort_OD_range_overlap_nolog.tiff",
+       p_dens_combined_lin, width = 14, height = 12, dpi = 300)
 
 
 # ── 5. Population-level hypothesis tests: 2Long4COVID T1 vs BEYOND ────────────

@@ -1,0 +1,4 @@
+* relatively small derivation cohort
+* limited number of controls
+* inter-laboratory assay differences
+* lack of a third independent validation cohort

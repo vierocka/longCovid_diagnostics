@@ -1,0 +1,61 @@
+Protein OD medians across groups (raw values):
+
+Group                  n    NBL-1    Serglycin    Siglec-9 (x2 corr)
+Healthy (PCS-)        45    753       1.12         0.495
+PCS+ T1              104    513       1.39         0.693
+PCS+ T2               97    480       1.30         0.606
+BEYOND (PCS+)        199    680       1.07         0.260
+
+
+WITHIN 2Long4COVID — biological recovery signal (clean: same assay, same lab)
+-------------------------------------------------------------------------------
+Serglycin: T1 (1.39) -> T2 (1.30), declining toward healthy (1.12). Still elevated at T2.
+Siglec-9:  T1 (0.693) -> T2 (0.606), declining toward healthy (0.495). Still elevated at T2.
+NBL-1:     T1 (513) -> T2 (480), DECREASING away from healthy (753).
+           NBL-1 is not a simple recovery marker in the longitudinal sense.
+           The T1->T2 decline likely reflects selection bias: patients who recovered
+           (high NBL-1) are no longer PCS+ at T2, leaving the more persistent/severe
+           cases with lower NBL-1 in the T2 group.
+
+
+BETWEEN COHORTS (2Long4COVID vs BEYOND) — primarily batch/assay effects
+-------------------------------------------------------------------------
+NBL-1:     BEYOND (680) >> 2L4C T1 (513), close to healthy (753).
+           High BEYOND NBL-1 does NOT support a simple "more recovered" interpretation
+           because within 2Long4COVID, NBL-1 goes DOWN from T1 to T2 in PCS+ patients,
+           not up. If higher NBL-1 meant recovery, T2 would be higher than T1.
+           Most likely: assay calibration difference between labs for NBL-1.
+
+Serglycin: BEYOND (1.07) < healthy (1.12). PCS+ patients having BELOW-healthy Serglycin
+           is not consistent with biological recovery — it would mean BEYOND patients are
+           more anti-inflammatory than healthy controls. This is a calibration artifact.
+
+Siglec-9:  BEYOND (0.26) << healthy (0.495), even after the x2 correction.
+           Far below healthy controls. The x2 algorithm correction is insufficient to
+           fully account for the assay difference. Strongly suggests a calibration/batch
+           effect, not biology.
+
+
+CONCLUSION
+----------
+The inter-cohort differences are primarily assay/batch effects (different laboratories,
+reagent lots, ELISA platforms), consistent with the paper's stated position.
+
+The "earlier variant -> more severe acute COVID -> faster recovery" hypothesis is
+not supported by the protein data: genuinely recovered patients approach healthy
+control levels, they do not systematically fall below them. BEYOND Siglec-9 (0.26)
+and Serglycin (1.07) being below healthy controls (0.495 and 1.12) is a calibration
+signal, not a recovery signal.
+
+The AUC (0.923) transfers well because it is rank-based and robust to systematic
+mean shifts. The locked threshold sensitivity drop in BEYOND reflects the calibration
+gap, not a biological difference in Long COVID between cohorts.
+
+
+TIMING REFERENCE (from Theobald et al. manuscript)
+---------------------------------------------------
+2Long4COVID T1: mean 13 months post infection (recruited Aug 2022 - Feb 2024, Omicron era)
+2Long4COVID T2: mean 19 months post infection (~6 months after T1)
+BEYOND: Bahmer et al. 2022 (EClinicalMedicine), multi-centre German government programme,
+        recruited ~2020-2021 (Alpha/Delta era); exact time post-infection at T1 not stated
+        in Theobald et al. - check Bahmer 2022 directly.
