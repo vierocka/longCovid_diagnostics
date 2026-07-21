@@ -1,7 +1,6 @@
 datasets/
 .Rhistory
 *.Rhistory
-.claude/
 
 # Files >1MB (git has no size-based ignore; list explicit paths).
 # Re-run: find . -type f -not -path './.git/*' -size +1M
