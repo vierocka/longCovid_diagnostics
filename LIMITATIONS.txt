@@ -2,3 +2,4 @@
 * limited number of controls
 * inter-laboratory assay differences
 * lack of a third independent validation cohort
+* noise robustness reflects a wide class margin (D = 2.48 SD), not intrinsic insensitivity to assay noise; honestly scored on noised patients, AUC can fall to ~0.93 (2.5th percentile) at 10% CV

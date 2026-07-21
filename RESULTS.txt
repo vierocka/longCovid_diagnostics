@@ -269,6 +269,61 @@ Apparent AUC: 0.9771
     small subset of the cohort.
 
 =====================================
+script_name: 03bb_Mahalanobis_test.R
+=====================================
+(run after 03b_model_robustness.R — reuses df_A, auc_A, n_A, b1, b2, tab)
+
+--- Class separation: Mahalanobis distance (Option A, N=105) ---
+  Mahalanobis D between class centroids: 2.48 SD  (D^2 = 6.14)
+  Cohen's-d interpretation: D > 3 = near-total separation → THIS MODEL: partial overlap
+  LDA-axis (Fisher discriminant) standardized separation: 2.48 SD
+  Overlap at the discriminant midpoint: 7.7% of controls, 12.7% of PCS+ misplaced
+  Centroid separation along the discriminant: 0.569 log units
+  → The classes are well but not perfectly separated; some genuine overlap exists,
+    consistent with the 92–95% sensitivity/specificity reported for Option A.
+
+--- Noise displacement vs class margin (same log-unit scale) ---
+  CV (%)   RMS displacement   % of margin
+     1        0.014 log units      2.5%
+     2        0.028 log units      5.0%
+     5        0.071 log units     12.4%
+    10        0.141 log units     24.9%
+  → Even 10% CV assay noise displaces points by only ~25% of the class margin.
+    This means the flat AUC curve in 03b Section 3 (noise scored on clean data)
+    is expected on geometric grounds, not independent proof of robustness — it
+    only shows coefficients are stable, not that classification on noisy
+    patients is stable. See below for the direct test of that question.
+
+--- Honest noise injection: scored ON THE NOISED DATA (500 iter/level) ---
+  (Section 3 in 03b scores refit models on clean df_A; this scores them on the
+  same noised patients used to refit — the operationally relevant question.)
+  CV (%)   Median AUC   95% CI
+     0        0.977     [0.977, 0.977]
+     1        0.976     [0.973, 0.979]
+     2        0.976     [0.971, 0.980]
+     5        0.972     [0.960, 0.981]
+    10        0.960     [0.931, 0.979]
+  → Graceful, finite degradation as CV increases — not a flat line. Consistent
+    with the small noise-to-margin ratio above: AUC stability is real but
+    bounded, and should be described as "margin exceeds realistic assay noise,"
+    not as noise having no effect at all.
+
+--- Permutation with feature selection inside the loop (1000 iter) ---
+  Candidates: 7 (NBL-1, Siglec-9, Serglycin, CD44, CCL7, VSP29, LILRB2)
+              — same 7 as the original single-protein screen; 105 complete rows
+  Each iteration: shuffle labels → re-run 7-protein screen → take top-2 by
+  |Wald z| → refit 2-protein Firth model → record AUC.
+  Null AUC (selection-inside): median = 0.624   95th pct = 0.701   max = 0.774
+  Observed AUC: 0.977
+  Permutation p (selection-inside): < 0.001  (0 / 1000 null iterations reached observed)
+  → The 7→2 protein reduction (NBL-1 + Siglec-9) is outcome-blind: re-deriving
+    the selection under the null never approaches the observed AUC, so the
+    original screen is not manufacturing signal by choosing the best pair
+    post hoc.
+
+Figures: 03b_class_separation_mahalanobis.{pdf,tiff}, 03b_honest_stress.{pdf,tiff}
+
+=====================================
 script_name: 04_validation.R
 =====================================
 

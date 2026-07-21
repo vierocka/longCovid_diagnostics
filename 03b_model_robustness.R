@@ -103,6 +103,7 @@ suppressPackageStartupMessages({
   library(dplyr)
   library(ggplot2)
   library(patchwork)
+  library(ggbreak)
 })
 
 dir.create("figures", showWarnings = FALSE)
@@ -477,6 +478,27 @@ ggsave("figures/03b_noise_injection.pdf",  p3, width = 8, height = 8)
 ggsave("figures/03b_noise_injection.tiff", p3, width = 8, height = 8,
        dpi = 300, compression = "lzw")
 cat("Saved: 03b_noise_injection\n")
+
+### y axis starts at 0
+p3Ao <- ggplot(noise_df, aes(cv_f, auc)) +
+  geom_violin(fill = "lightblue", alpha = 0.7, draw_quantiles = 0.5) +
+  geom_boxplot(width = 0.15, outlier.size = 0.5, fill = "white") +
+  geom_hline(yintercept = auc_A, colour = "red", linetype = "dashed",
+             linewidth = 0.7) +
+  labs(x = "Measurement noise (CV %)", y = "AUC on noise-free data",
+       title = "AUC stability under multiplicative protein noise",
+       subtitle = paste0("Red dashed = noise-free model AUC (", round(auc_A, 3),
+                         "). 500 iterations per level.")) +
+  theme_bw(base_size = 11) + ylim(c(0.965,0.98))
+
+p3Ao
+ggsave("figures/03b_noise_injection_Yat0.pdf",  p3Ao, width = 8, height = 8)
+
+### y axis starts at 0 with break
+p3Aoi <- p3a + scale_y_break(c(0.05, 0.965), scale=0.75, space=0.05) +
+          scale_y_continuous(limits=c(0,0.98), breaks=seq(0,0.98,0.965))
+p3Aoi
+ggsave("figures/03b_noise_injection_Yat0_withBreak.pdf",  p3Aoi, width = 8, height = 8)
 
 # ── 4. Control sample size sensitivity ───────────────────────────────────────
 # The 26 healthy controls are the smallest group. What if fewer controls had

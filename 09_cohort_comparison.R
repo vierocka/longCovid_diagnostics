@@ -149,8 +149,8 @@ p_paired <- ggplot(lc_paired_long, aes(x = timepoint, y = log(OD + 1e-6),
   theme_bw(base_size = 10) +
   theme(legend.position = "none")
 
-ggsave("figures/T1_vs_T2_paired_change.pdf",  p_paired, width = 12, height = 6)
-ggsave("figures/T1_vs_T2_paired_change.tiff", p_paired, width = 12, height = 6, dpi = 300)
+# ggsave("figures/T1_vs_T2_paired_change.pdf",  p_paired, width = 12, height = 6)
+# ggsave("figures/T1_vs_T2_paired_change.tiff", p_paired, width = 12, height = 6, dpi = 300)
 
 
 # ── 2. Z-scaling: standardise to full derivation cohort mean/SD ───────────────
@@ -236,8 +236,8 @@ p_raw <- ggplot(all_raw_long, aes(x = cohort, y = log(OD + 1e-6), fill = cohort)
   theme_bw(base_size = 10) +
   theme(axis.text.x = element_blank(), axis.ticks.x = element_blank())
 
-ggsave("figures/cohort_raw_OD_boxplots.pdf",  p_raw, width = 13, height = 7)
-ggsave("figures/cohort_raw_OD_boxplots.tiff", p_raw, width = 13, height = 7, dpi = 300)
+# ggsave("figures/cohort_raw_OD_boxplots.pdf",  p_raw, width = 13, height = 7)
+# ggsave("figures/cohort_raw_OD_boxplots.tiff", p_raw, width = 13, height = 7, dpi = 300)
 
 # Z-scaled version
 z_cols_lc  <- paste0(proteins_lc, "_z")
@@ -283,8 +283,8 @@ p_z <- ggplot(all_z_long, aes(x = cohort, y = z, fill = cohort)) +
   theme_bw(base_size = 10) +
   theme(axis.text.x = element_blank(), axis.ticks.x = element_blank())
 
-ggsave("figures/cohort_zscaled_boxplots.pdf",  p_z, width = 13, height = 7)
-ggsave("figures/cohort_zscaled_boxplots.tiff", p_z, width = 13, height = 7, dpi = 300)
+# ggsave("figures/cohort_zscaled_boxplots.pdf",  p_z, width = 13, height = 7)
+# ggsave("figures/cohort_zscaled_boxplots.tiff", p_z, width = 13, height = 7, dpi = 300)
 
 
 # ── 4. OD range overlap — density curves per cohort ───────────────────────────
@@ -364,10 +364,8 @@ p_dens_z_T1 <- ggplot(z_model_3, aes(x = z, fill = cohort, colour = cohort)) +
 p_dens_combined <- p_dens_raw / p_dens_z_classic / p_dens_z_T1 +
   plot_annotation(title = "OD range and distribution overlap: NBL-1, Serglycin, Siglec-9")
 
-ggsave("figures/cohort_OD_range_overlap.pdf",
-       p_dens_combined, width = 10, height = 14)
-ggsave("figures/cohort_OD_range_overlap.tiff",
-       p_dens_combined, width = 10, height = 14, dpi = 300)
+# ggsave("figures/cohort_OD_range_overlap.pdf", p_dens_combined, width = 10, height = 14)
+# ggsave("figures/cohort_OD_range_overlap.tiff", p_dens_combined, width = 10, height = 14, dpi = 300)
 
 # Version 0 (original): z-scored on raw OD — appended below current panels
 # Recovered from first committed version of this script (commit ed90061).
@@ -439,10 +437,8 @@ p_dens_all <- p_dens_raw / p_dens_z_T1 / p_dens_raw_orig / p_dens_z_orig +
   plot_annotation(title = "OD range overlap: corrected (top two) vs original raw-OD z-scoring (bottom two)")
 
 # Saved to a separate file — does NOT overwrite the main 3-panel figure.
-ggsave("figures/cohort_OD_range_overlap_v0comparison.pdf",
-       p_dens_all, width = 14, height = 24)
-ggsave("figures/cohort_OD_range_overlap_v0comparison.tiff",
-       p_dens_all, width = 14, height = 24, dpi = 300)
+# ggsave("figures/cohort_OD_range_overlap_v0comparison.pdf", p_dens_all, width = 14, height = 24)
+# ggsave("figures/cohort_OD_range_overlap_v0comparison.tiff", p_dens_all, width = 14, height = 24, dpi = 300)
 
 # Version 2: linear scale (no log transformation)
 p_dens_raw_lin <- ggplot(all_raw_long, aes(x = OD, fill = cohort, colour = cohort)) +
@@ -476,11 +472,8 @@ p_dens_z_lin <- ggplot(all_z_long, aes(x = z, fill = cohort, colour = cohort)) +
 p_dens_combined_lin <- p_dens_raw_lin / p_dens_z_lin +
   plot_annotation(title = "OD range and distribution overlap before and after z-scaling")
 
-ggsave("figures/cohort_OD_range_overlap_nolog.pdf",
-       p_dens_combined_lin, width = 14, height = 12)
-ggsave("figures/cohort_OD_range_overlap_nolog.tiff",
-       p_dens_combined_lin, width = 14, height = 12, dpi = 300)
-
+# ggsave("figures/cohort_OD_range_overlap_nolog.pdf", p_dens_combined_lin, width = 14, height = 12)
+# ggsave("figures/cohort_OD_range_overlap_nolog.tiff", p_dens_combined_lin, width = 14, height = 12, dpi = 300)
 
 # ── 5. Population-level hypothesis tests: 2Long4COVID T1 vs BEYOND ────────────
 # Wilcoxon rank-sum test on z-scaled values per protein.
