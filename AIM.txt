@@ -1,0 +1,22 @@
+AIM OF THE PROJECT
+==================
+
+Aim: to define a test with a limited number of proteins that well captures
+COVID-positive vs. COVID-negative state (classification into PCS+ vs.
+recovered/healthy controls).
+
+Byproduct: a COVID/PCS severity prediction marker (staging among confirmed
+PCS+ patients, not part of the diagnostic classifier itself).
+
+Checks: all validation approaches used to verify the model, including:
+- Two independent cohorts (derivation: 2Long4COVID; external validation: BEYOND)
+- Leave-one-out (LOO) influence analysis
+- Mahalanobis distance / class separation analysis
+- Bootstrap optimism correction and decision boundary bootstrap
+- Permutation (label-shuffle) null testing, including selection-inside-the-loop
+- Noise injection (ELISA measurement-noise robustness)
+- Control sample-size sensitivity
+- Residual diagnostics (leverage, Cook's distance)
+- Biological replicate consistency
+- Symptom-independence checks (protein signal not a proxy for self-reported symptoms)
+- Demographic confounding checks (age, sex)

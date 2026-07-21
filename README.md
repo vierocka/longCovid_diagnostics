@@ -20,6 +20,29 @@ Manuscript under editorial decision at *Nature Immunology*.
 
 ---
 
+## Note on this repository vs. the submitted manuscript
+
+The statistical analysis in this repository reflects a **more recent, refined version** of the
+diagnostic-model validation. The numbers reported throughout this repository are the correct,
+current ones. Any discrepancies with the manuscript text are unintentional; this repository is
+intentionally maintained as the newer version, reflecting updated package versions and analysis
+refinements. Readers are welcome to contact me — earlier versions of this analysis are also
+available as GitHub forks.
+
+## Documentation map
+
+| File | Contents |
+|---|---|
+| `AIM.txt` | One-paragraph statement of the project's aim, byproduct, and validation checks |
+| `ELISA.txt` | Why raw ELISA OD values differ between the two cohorts and how normalisation/correction was done |
+| `ROADMAP.md` | Script-by-script input/output reference, verified against the actual code (not just header comments) |
+| `MOTIVATION.md` | Narrative — why each script exists and what it found, with numbers cross-checked against the code |
+| `INPUT_DESCRIPTION.md` | Full column/range/NA reference for both CSV datasets |
+| `VERSION.txt` | R and package versions used |
+| `LIMITATIONS.txt`, `RESULTS.txt` | Study limitations and full script-by-script results dump |
+
+---
+
 ## Background and motivation
 
 Long COVID (Post-COVID Syndrome, PCS) is diagnosed clinically — based on persistent symptoms lasting at least 12 weeks after acute infection. This approach is inherently subjective, resource-intensive, and does not capture the underlying biological state of the patient.
@@ -159,6 +182,12 @@ Comprehensive stress-test of the Firth diagnostic model (Option A: T1 + controls
 7. **Permutation surrogate test** (300 shuffles): null AUC distribution under random PCS label permutation; empirical p-value
 8. **BEYOND cohort robustness**: Siglec-9 correction factor sweep (1.5–2.5) on AUC; 500 × 80% BEYOND subsampling to quantify uncertainty in the external AUC estimate
 
+### `03bb_Mahalanobis_test.R`
+Honest stress tests that close two gaps left open by `03b_model_robustness.R`. Must be run **after** `03b_model_robustness.R` (reuses `df_A`, `auc_A`, `n_A`, `b1`, `b2`, `tab` from its environment; not self-contained).
+1. **Class separation (Mahalanobis distance)**: quantifies the class margin between controls and PCS+ at D = 2.48 SD (partial, not near-total, overlap; 7.7%/12.7% of controls/PCS+ misplaced at the discriminant midpoint). Expresses noise displacement on the same scale — even 10% CV assay noise moves points only ~25% of the margin — so the flat AUC curve in Section 3 of `03b` is explained geometrically, not proven independently robust.
+2. **Honest noise injection**: repeats the Section 3 noise test but scores each refit model on the *noised* patients (not clean `df_A`) — the operationally relevant question. Median AUC degrades gracefully from 0.977 (0% CV) to 0.960 (10% CV, 95% CI 0.931–0.979), confirming real but bounded noise sensitivity.
+3. **Permutation with selection inside the loop** (1000 shuffles): re-derives the 7→2 protein reduction under the null each iteration (re-run single-protein screen on shuffled labels, take top-2 by |z|, refit) to test whether choosing NBL-1 + Siglec-9 out of 7 candidates was outcome-blind. Null AUC median = 0.624, 95th pct = 0.701; observed AUC 0.977 never approached (p < 0.001).
+
 ### `04_validation.R`
 External validation on the BEYOND cohort.
 - Applies derivation Firth model after z-score normalisation using derivation cohort parameters
@@ -196,6 +225,8 @@ All figures are saved to the `figures/` directory in both TIFF (print) and PDF (
 | `03b_residual_diagnostics.{pdf,tiff}` | `03b_model_robustness.R` | 6-panel: Pearson, deviance, working-response, leverage/Cook's, OLS residuals |
 | `03b_permutation_surrogate.{pdf,tiff}` | `03b_model_robustness.R` | Null AUC distribution (300 label shuffles) vs observed AUC |
 | `03b_BEYOND_robustness.{pdf,tiff}` | `03b_model_robustness.R` | Siglec-9 correction factor sweep (1.5–2.5) + BEYOND 80%-subsample AUC distribution |
+| `03b_class_separation_mahalanobis.{pdf,tiff}` | `03bb_Mahalanobis_test.R` | LDA-axis discriminant density plot; Mahalanobis D and midpoint overlap annotated |
+| `03b_honest_stress.{pdf,tiff}` | `03bb_Mahalanobis_test.R` | 2-panel: AUC scored on noised data (A) + selection-inside permutation null vs observed AUC (B) |
 | `ROC_smoothed_with_averages.{tiff,pdf}` | `04_validation.R` | Smoothed ROC — derivation, validation, and average curves |
 | `ROC_merged_cohort_Firth.{tiff,pdf}` | `05_sensitivity.R` | Smoothed ROC — derivation + BEYOND merged cohort |
 | `ROC_3protein_smoothed.{tiff,pdf}` | `06_publication_figures.R` | Smoothed ROC — 3-protein model |
@@ -225,6 +256,7 @@ Scripts are numbered in recommended execution order. Scripts 01–06 cover the d
     └─ 02_single_protein_models.R
            └─ 03_multivariate_Firth.R
                   ├─ 03b_model_robustness.R  (self-contained; stress-tests Option A model)
+                  │      └─ 03bb_Mahalanobis_test.R  (needs df_A, auc_A, n_A, b1, b2, tab from 03b)
                   └─ 04_validation.R
                          └─ 05_sensitivity.R
                                 └─ 06_publication_figures.R

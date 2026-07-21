@@ -1,3 +1,20 @@
 datasets/
 .Rhistory
 *.Rhistory
+.claude/
+
+# Files >1MB (git has no size-based ignore; list explicit paths).
+# Re-run: find . -type f -not -path './.git/*' -size +1M
+PCS_DiagnosisModel_mermaid_flowchart.png
+figures/protein_vs_age_scatter.tiff
+figures/T1_vs_T2_paired_change.tiff
+figures/protein_sex_age_interaction.tiff
+figures/symptom_subsampling_pval_distribution.tiff
+figures/symptom_protein_heatmap.tiff
+figures/protein_vs_sex_boxplot.tiff
+figures/cohort_zscaled_boxplots.tiff
+figures/symptom_diagnosis_OR_GLM_vs_GLMER.tiff
+figures/cohort_OD_range_overlap_nolog.tiff
+figures/cohort_OD_range_overlap_v0comparison.tiff
+figures/cohort_raw_OD_boxplots.tiff
+figures/cohort_OD_range_overlap.tiff

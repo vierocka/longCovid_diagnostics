@@ -1,0 +1,137 @@
+ELISA OPTICAL DENSITY: WHY THE TWO COHORTS DIFFER, AND HOW THAT IS HANDLED
+===========================================================================
+
+WHAT THE RAW NUMBERS ARE
+-------------------------
+All 7 candidate proteins (VSP29, CCL7, NBL-1, Serglycin, CD44, Siglec-9, LILRB2)
+are measured by antibody-based ELISA. The value stored per protein per patient
+is derived from optical density (OD) read from the assay plate, converted to a
+concentration via each assay's own standard curve. These are the columns
+described in INPUT_DESCRIPTION.md.
+
+WHY RAW OD RANGES DIFFER BETWEEN COHORTS (reviewer question this file answers)
+--------------------------------------------------------------------------------
+The absolute OD/concentration ranges differ noticeably between the derivation
+cohort (2Long4COVID) and the external validation cohort (BEYOND) — see
+figures/cohort_raw_OD_boxplots.pdf and figures/cohort_OD_range_overlap*.pdf.
+This is expected for antibody-based protein measurements and is not, by
+itself, evidence that the biomarker signal is unreliable. Plausible
+contributing factors:
+
+- The two cohorts were analysed in different laboratories, with different
+  reagent lots, plate batches, and operators.
+- Siglec-9 in BEYOND was quantified with a different algorithm than in the
+  derivation cohort, producing values approximately half the derivation
+  cohort's scale (see the correction below).
+- Differences in cohort composition (BEYOND includes comorbid, real-world
+  patients; the derivation cohort is a more controlled recruitment), sample
+  collection, storage, and processing timelines can all shift absolute assay
+  readout without changing the underlying biological relationship between a
+  protein and disease status.
+
+REFERENCE POPULATION CHARACTERISTICS (why "cohort composition" above is plausible)
+-------------------------------------------------------------------------------------
+The two cohorts differ in ways that plausibly contribute to the OD/scale shift,
+beyond pure assay technical variation:
+
+- Recruitment breadth: the derivation cohort was recruited at a single center,
+  whereas the BEYOND cohort was recruited across multiple cities/hospitals,
+  through a mix of public-health-registry contact and hospital referral. A
+  more geographically and administratively heterogeneous recruitment pathway
+  plausibly means more heterogeneous pre-analytical handling (time-to-freeze,
+  transport, local phlebotomy practice) even under a shared assay protocol.
+- Hospitalization / comorbidity mix: the two cohorts have somewhat different
+  acute-phase hospitalization rates and comorbidity composition, both of which
+  are known to correlate with inflammatory marker baselines independently of
+  PCS status — this is a candidate contributor to a cohort-level location
+  shift that is unrelated to the diagnostic signal itself.
+- Sampling-time-window differences: the two cohorts' baseline ("T1") and
+  follow-up ("T2") visits were not scheduled on identical post-infection
+  timelines, and the spread around the mean differs between cohorts as well.
+  Because several of the candidate proteins (Serglycin in particular) trend
+  with time since infection, a cohort-level difference in *when* samples were
+  drawn relative to infection can shift the aggregate OD distribution even if
+  the underlying protein-disease relationship is identical in both cohorts.
+
+NOTE: this repository's own documentation (INPUT_DESCRIPTION.md, README.md)
+currently describes the derivation cohort's T1/T2 split as "T1 = within 6
+months post-infection" / "T2 = 6-18 months post-infection" (i.e., a labeling
+based on the `PCSinTime` column). The manuscript text this file is checked
+against describes T1/T2 sampling in months-post-infection terms that do not
+obviously line up with that 6-month cutoff. This should be reconciled with
+whoever maintains the clinical metadata before treating the "≤6 months / 6-18
+months" framing as precise — it may be a simplification of a continuous,
+wider-IQR sampling window rather than a hard cutoff.
+
+Biomarker selection in this pipeline was not based on matching absolute OD
+values across cohorts — it was based on whether a protein's association with
+disease status reproduces across cohorts after appropriate normalisation (see
+`09_cohort_comparison.R` and `09b_batch_vs_biology.R`). Of the seven initially
+screened proteins, two (NBL-1 and Siglec-9) form the diagnostic model and one
+additional protein (Serglycin) is a reproducible severity marker; see
+MOTIVATION.md and AIM.txt.
+
+HOW NORMALISATION WAS DONE
+----------------------------
+To compare protein levels across cohorts and timepoints without introducing
+data leakage, values are log-transformed and then standardised as:
+
+    z = (x - mu_ref) / sigma_ref
+
+where mu_ref and sigma_ref are computed once from the derivation cohort and
+then applied unchanged to every other sample (T2 rows, and the entire BEYOND
+cohort). No parameter is ever re-estimated from the validation data — this is
+the no-leakage requirement of TRIPOD (Transparent Reporting of a multivariable
+prediction model for Individual Prognosis Or Diagnosis; Collins GS, Reitsma
+JB, Altman DG, Moons KGM. TRIPOD statement. BMJ 2015;350:g7594), which this
+project's z-scaling approach was corrected to follow (see commit 075a5b8).
+
+This is implemented in `09_cohort_comparison.R` (for the between-cohort
+distribution comparison figures) and in `04_validation.R` (for applying the
+diagnostic model itself to BEYOND). NOTE: as flagged in ROADMAP.md, the exact
+reference population `09_cohort_comparison.R` currently uses for mu_ref/
+sigma_ref is the full derivation cohort (controls + T1 + T2), not T1 alone —
+this should be confirmed against the intended methodology before treating the
+exact normalisation constants as final.
+
+Siglec-9 additionally requires a fixed multiplicative correction before
+z-scoring: BEYOND Siglec-9 values are multiplied by 2 (stored as
+`Siglec-9_corrected` in dataset_BEYONDcohort.csv) to account for the
+different quantification algorithm used in that laboratory. This factor is a
+practical working assumption, not a precisely re-derived constant — its
+sensitivity is stress-tested in `03b_model_robustness.R` (Section 8: sweeping
+the correction factor from 1.5 to 2.5 and recording the effect on external
+AUC).
+
+WHY THIS DOESN'T UNDERMINE THE BIOMARKER CLAIM
+-------------------------------------------------
+After derivation-based z-score normalisation, the NBL-1/Siglec-9 model
+maintains external AUC = 0.901 (95% CI 0.813-0.989) in BEYOND, and AUC = 0.931
+with Serglycin added — despite the absolute OD shift between labs. This shows
+the diagnostic information survives the shift in absolute signal intensity:
+AUC depends on the rank-ordering of predictions, not on matching absolute
+values between cohorts. Because inter-cohort calibration differences (labs,
+reagent lots, algorithms) mean the derivation-locked decision threshold does
+not transfer directly, both a derivation-locked threshold and a
+BEYOND-recalibrated threshold are reported (see MOTIVATION.md,
+`04_validation.R`) — recalibration on a local reference sample is standard
+practice for in vitro diagnostic (IVD) deployment in a new laboratory, and
+would be the expected step before clinical use of this panel elsewhere.
+
+`09b_batch_vs_biology.R` tests this more formally: it checks whether proteins
+with no established PCS association ("inert" proteins) also shift between
+cohorts. If they do, that is evidence the residual cross-cohort offset (after
+z-scoring) is a technical/batch effect rather than a disease-related
+biological difference between cohorts — see that script and its output,
+`tables/09b_batch_biology_summary.csv`, `figures/09b_shift_coherence.pdf`,
+and `figures/09b_ecdf_qq.pdf`.
+
+RELEVANT FIGURES
+-----------------
+- figures/cohort_raw_OD_boxplots.pdf       — raw OD distributions, no correction
+- figures/cohort_zscaled_boxplots.pdf      — after derivation-based z-scoring
+- figures/cohort_OD_range_overlap*.pdf     — density overlap before/after normalisation
+  (several variants exist: raw, log, and a retained "v0" legacy raw-OD z-scoring
+  version kept for direct comparison — see ROADMAP.md for what `09_cohort_comparison.R`
+  currently does and does not regenerate)
+- figures/09b_shift_coherence.pdf, figures/09b_ecdf_qq.pdf — batch-vs-biology diagnostics
